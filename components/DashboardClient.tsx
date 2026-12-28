@@ -867,25 +867,25 @@ export function DashboardClient() {
           {/* Kartu Peringatan BMKG — tenang 1 baris saat aman, mencolok saat ada peringatan lokal */}
           {snap ? (
             isBmkgQuiet ? (
-              <section className="ios-card flex items-center justify-between gap-3 px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2.5">
+              <section className="ios-card flex items-start justify-between gap-3 px-4 py-3">
+                <div className="flex min-w-0 items-start gap-2.5">
                   <CheckCircle2
                     size={16}
-                    className="shrink-0"
+                    className="mt-0.5 shrink-0"
                     style={{ color: 'var(--ios-green)' }}
                   />
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-medium text-[var(--ios-label)]">
+                    <p className="break-words text-[13px] font-medium leading-snug text-[var(--ios-label)]">
                       BMKG: {bmkgDisplayMessage}
                     </p>
                     {bmkgMeta?.regionalNote ? (
-                      <p className="truncate text-[11px] text-[var(--ios-secondary)]">
+                      <p className="mt-0.5 break-words text-[11px] leading-relaxed text-[var(--ios-secondary)]">
                         {bmkgMeta.regionalNote}
                       </p>
                     ) : null}
                   </div>
                 </div>
-                <span className="shrink-0 rounded-full bg-[var(--ios-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--ios-secondary)]">
+                <span className="mt-0.5 shrink-0 rounded-full bg-[var(--ios-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--ios-secondary)]">
                   WIB
                 </span>
               </section>
