@@ -1,20 +1,11 @@
 'use client';
 
 import React, { useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Droplets,
-  Home,
-  Loader2,
-  Navigation,
-  Wind,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { SECTOR_LABELS_ID } from '@/lib/geo';
 import { DailySummary, HourlySnapshot } from '@/lib/types';
 import { STATUS_LABELS_ID } from '@/lib/weather-engine';
-import WeatherIcon from './WeatherIcon';
+import WeatherGlyph from './WeatherGlyph';
 
 interface DailyHistoryTabProps {
   dailySummaries: DailySummary[];
@@ -71,100 +62,131 @@ export function DailyHistoryTab({
 
   return (
     <div className="space-y-4">
-      {/* Filter pemisah lokasi agar riwayat Rumah & Travel tidak tercampur */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5">
-        <div>
-          <h2 className="text-sm font-semibold text-slate-100">
+      {/* Header & Segmented Control Filter Lokasi */}
+      <section className="ios-card overflow-hidden">
+        <div className="px-4 py-3.5">
+          <h2 className="text-[15px] font-semibold tracking-tight text-[var(--ios-label)]">
             Riwayat Harian Permanen
           </h2>
-          <p className="text-xs text-slate-400">
-            Diagregasi otomatis setiap jam 00.00 WIB. Klik baris tanggal untuk melihat rincian per jam.
+          <p className="mt-0.5 text-[12px] text-[var(--ios-secondary)]">
+            Direkap otomatis setiap jam 00.00 WIB. Ketuk baris tanggal untuk rincian per jam.
           </p>
-        </div>
-        <div className="inline-flex rounded-xl bg-slate-950 p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => onChangeScope('active')}
-            className={`rounded-lg px-3 py-1.5 font-medium transition ${
-              historyScope === 'active'
-                ? 'bg-sky-500/20 text-sky-300'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Lokasi Aktif ({activeLocationKey === 'home' ? 'Rumah' : activeLocationLabel})
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeScope('all')}
-            className={`rounded-lg px-3 py-1.5 font-medium transition ${
-              historyScope === 'all'
-                ? 'bg-sky-500/20 text-sky-300'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Semua Lokasi
-          </button>
-        </div>
-      </div>
 
-      {/* Siklus hari berjalan (belum diagregasi jam 00:00 WIB) */}
+          {/* Segmented Control iOS */}
+          <div
+            className="mt-3 grid grid-cols-2 rounded-[10px] p-[2px]"
+            style={{ backgroundColor: 'var(--ios-segment-bg)' }}
+          >
+            <button
+              type="button"
+              onClick={() => onChangeScope('active')}
+              className="truncate rounded-[8px] px-2 py-1.5 text-[12px] font-semibold transition"
+              style={
+                historyScope === 'active'
+                  ? {
+                      backgroundColor: 'var(--ios-segment-active)',
+                      color: 'var(--ios-label)',
+                      boxShadow: 'var(--ios-segment-shadow)',
+                    }
+                  : { color: 'var(--ios-secondary)' }
+              }
+            >
+              Lokasi Aktif ({activeLocationKey === 'home' ? 'Rumah' : activeLocationLabel})
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeScope('all')}
+              className="truncate rounded-[8px] px-2 py-1.5 text-[12px] font-semibold transition"
+              style={
+                historyScope === 'all'
+                  ? {
+                      backgroundColor: 'var(--ios-segment-active)',
+                      color: 'var(--ios-label)',
+                      boxShadow: 'var(--ios-segment-shadow)',
+                    }
+                  : { color: 'var(--ios-secondary)' }
+              }
+            >
+              Semua Lokasi
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Siklus Per Jam Terakhir (Inset Grouped, hairline divider tanpa kotak bertumpuk) */}
       {recentSnapshots.length > 0 ? (
-        <div className="rounded-2xl border border-slate-800/90 bg-slate-900/50 p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+        <section className="ios-card overflow-hidden">
+          <div className="flex items-center justify-between gap-2 border-b ios-divider px-4 py-2.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ios-secondary)]">
               Siklus Per Jam Terakhir ({activeLocationLabel})
             </span>
-            <span className="text-xs text-slate-400">
-              {recentSnapshots.length} snapshot aktif
+            <span className="ios-tabular text-[11px] font-medium text-[var(--ios-secondary)]">
+              {recentSnapshots.length} snapshot
             </span>
           </div>
-          <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+
+          <div className="max-h-80 divide-y ios-divider overflow-y-auto">
             {recentSnapshots.slice(0, 12).map((snap) => (
               <div
                 key={snap.id}
-                className="flex items-start justify-between gap-3 rounded-xl border border-slate-800/80 bg-slate-950/60 p-2.5 text-xs"
+                className="flex items-start justify-between gap-3 px-4 py-3"
               >
-                <div className="flex items-start gap-2.5">
-                  <WeatherIcon status={snap.status} size="sm" />
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-100">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="pt-0.5">
+                    <WeatherGlyph status={snap.status} size={26} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="ios-tabular text-[13px] font-semibold text-[var(--ios-label)]">
                         {snap.wib_date} · {String(snap.wib_hour).padStart(2, '0')}.00 WIB
                       </span>
-                      <span className="text-slate-300">
+                      <span className="text-[12px] text-[var(--ios-secondary)]">
                         {STATUS_LABELS_ID[snap.status]}
                       </span>
                       {snap.eta_window ? (
-                        <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] text-sky-300">
+                        <span
+                          className="ios-tabular rounded-full px-2 py-0.5 text-[11px] font-medium"
+                          style={{
+                            color: 'var(--ios-blue)',
+                            backgroundColor: 'var(--ios-tint-blue-bg)',
+                          }}
+                        >
                           ETA {snap.eta_window}
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-slate-400">{snap.summary_text}</p>
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ios-secondary)]">
+                      {snap.summary_text}
+                    </p>
                   </div>
                 </div>
-                <div className="shrink-0 text-right text-slate-400">
-                  <div>{snap.center_rain_mm} mm</div>
-                  <div>{snap.wind_kmh} km/j</div>
+
+                <div className="ios-tabular shrink-0 text-right text-[12px]">
+                  <div className="font-medium text-[var(--ios-label)]">
+                    {snap.center_rain_mm} mm
+                  </div>
+                  <div className="text-[var(--ios-secondary)]">
+                    {snap.wind_kmh} km/j
+                  </div>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ) : null}
 
       {/* Daftar daily_summary */}
       {dailySummaries.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/40 p-8 text-center">
-          <p className="text-sm font-medium text-slate-300">
+        <section className="ios-card px-4 py-8 text-center">
+          <p className="text-[14px] font-semibold text-[var(--ios-label)]">
             Belum ada ringkasan harian untuk filter lokasi ini.
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Data `daily_summary` akan terisi otomatis setiap pukul 00:00 WIB dari agregasi 24 jam sebelumnya.
+          <p className="mt-1 text-[12px] text-[var(--ios-secondary)]">
+            Ringkasan harian akan terisi otomatis setiap pukul 00.00 WIB dari rekap 24 jam sebelumnya.
           </p>
-        </div>
+        </section>
       ) : (
-        <div className="space-y-3">
+        <section className="ios-card divide-y ios-divider overflow-hidden">
           {dailySummaries.map((day) => {
             const isExpanded = expandedId === day.id;
             const isHome = day.location_key === 'home';
@@ -172,113 +194,123 @@ export function DailyHistoryTab({
             const hourlyRows = hourlyMap[cacheKey] ?? [];
 
             return (
-              <div
-                key={day.id}
-                className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/75 transition"
-              >
+              <div key={day.id}>
                 <button
                   type="button"
                   onClick={() => handleToggleExpand(day)}
-                  className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-slate-800/40"
+                  className="flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition active:opacity-70"
                 >
-                  <div className="flex items-start gap-3">
-                    <WeatherIcon status={day.max_status} size="md" />
-                    <div>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="pt-0.5">
+                      <WeatherGlyph status={day.max_status} size={30} />
+                    </div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-100">
+                        <span className="ios-tabular text-[14px] font-semibold text-[var(--ios-label)]">
                           {day.summary_date}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                          style={
                             isHome
-                              ? 'bg-emerald-500/15 text-emerald-300'
-                              : 'bg-amber-500/15 text-amber-300'
-                          }`}
+                              ? {
+                                  color: 'var(--ios-green)',
+                                  backgroundColor: 'var(--ios-tint-green-bg)',
+                                }
+                              : {
+                                  color: 'var(--ios-orange)',
+                                  backgroundColor: 'var(--ios-tint-orange-bg)',
+                                }
+                          }
                         >
-                          {isHome ? <Home size={11} /> : <Navigation size={11} />}
                           {day.location_label}
                         </span>
                       </div>
 
-                      <p className="mt-1 text-xs text-slate-300">{day.summary_note}</p>
+                      <p className="mt-1 text-[12px] leading-relaxed text-[var(--ios-label)]">
+                        {day.summary_note}
+                      </p>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-400">
-                        <span className="inline-flex items-center gap-1">
-                          <Droplets size={12} className="text-sky-400" />
-                          Total {day.total_rain_mm} mm (maks {day.max_rain_mm} mm)
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock size={12} className="text-cyan-400" />
-                          {day.rain_hours_count} jam hujan
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Wind size={12} className="text-slate-400" />
-                          Maks {day.max_wind_kmh} km/j
-                        </span>
-                        {day.dominant_origin_sector ? (
-                          <span>
-                            Arah: {SECTOR_LABELS_ID[day.dominant_origin_sector]}
-                          </span>
-                        ) : null}
-                      </div>
+                      <p className="ios-tabular mt-1 text-[11px] text-[var(--ios-secondary)]">
+                        Total {day.total_rain_mm} mm (maks {day.max_rain_mm} mm) ·{' '}
+                        {day.rain_hours_count} jam hujan · Angin maks {day.max_wind_kmh} km/j
+                        {day.dominant_origin_sector
+                          ? ` · Arah ${SECTOR_LABELS_ID[day.dominant_origin_sector]}`
+                          : ''}
+                      </p>
                     </div>
                   </div>
 
-                  <div className="shrink-0 text-slate-400">
-                    {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                  <div className="shrink-0 pt-1 text-[var(--ios-tertiary)]">
+                    {isExpanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
                   </div>
                 </button>
 
                 {isExpanded ? (
-                  <div className="border-t border-slate-800/80 bg-slate-950/70 p-4">
-                    <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                      Rincian Snapshot Per Jam ({day.summary_date})
-                    </h4>
+                  <div className="border-t ios-divider bg-[var(--ios-elevated)]">
+                    <div className="px-4 py-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ios-secondary)]">
+                        Rincian Per Jam ({day.summary_date})
+                      </span>
+                    </div>
 
                     {loadingId === day.id ? (
-                      <div className="flex items-center gap-2 py-4 text-xs text-slate-400">
-                        <Loader2 size={15} className="animate-spin text-sky-400" />
-                        <span>Memuat hourly_snapshots...</span>
+                      <div className="flex items-center gap-2 px-4 pb-4 text-[12px] text-[var(--ios-secondary)]">
+                        <Loader2
+                          size={14}
+                          className="animate-spin"
+                          style={{ color: 'var(--ios-blue)' }}
+                        />
+                        <span>Memuat rincian per jam...</span>
                       </div>
                     ) : hourlyRows.length === 0 ? (
-                      <p className="py-2 text-xs text-slate-500">
-                        Snapshot detail per jam untuk tanggal ini sudah dibersihkan otomatis oleh `cleanup_old_hourly_snapshots()` untuk menghemat kuota penyimpanan, namun ringkasan harian di atas tersimpan permanen.
+                      <p className="px-4 pb-4 text-[12px] text-[var(--ios-secondary)]">
+                        Snapshot detail per jam untuk tanggal ini sudah dibersihkan otomatis untuk menghemat ruang penyimpanan; ringkasan harian di atas tetap tersimpan permanen.
                       </p>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="divide-y ios-divider border-t">
                         {hourlyRows.map((h) => (
                           <div
                             key={h.id}
-                            className="flex items-start justify-between gap-3 rounded-xl border border-slate-800/70 bg-slate-900/60 p-2.5 text-xs"
+                            className="flex items-start justify-between gap-3 px-4 py-2.5 text-[12px]"
                           >
-                            <div className="flex items-start gap-2.5">
-                              <WeatherIcon status={h.status} size="sm" />
-                              <div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-semibold text-slate-200">
+                            <div className="flex min-w-0 items-start gap-2.5">
+                              <div className="pt-0.5">
+                                <WeatherGlyph status={h.status} size={22} />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                  <span className="ios-tabular font-semibold text-[var(--ios-label)]">
                                     {String(h.wib_hour).padStart(2, '0')}.00 WIB
                                   </span>
-                                  <span className="text-slate-300">
+                                  <span className="text-[var(--ios-secondary)]">
                                     {STATUS_LABELS_ID[h.status]}
                                   </span>
                                   {h.eta_window ? (
-                                    <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] text-sky-300">
+                                    <span
+                                      className="ios-tabular rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                                      style={{
+                                        color: 'var(--ios-blue)',
+                                        backgroundColor: 'var(--ios-tint-blue-bg)',
+                                      }}
+                                    >
                                       {h.eta_window}
                                     </span>
                                   ) : null}
                                 </div>
-                                <p className="mt-0.5 text-slate-400">{h.summary_text}</p>
-                                {h.ai_advice ? (
-                                  <p className="mt-1 rounded bg-indigo-500/10 px-2 py-1 text-[11px] text-indigo-300">
-                                    Saran AI: {h.ai_advice}
-                                  </p>
-                                ) : null}
+                                <p className="mt-0.5 leading-relaxed text-[var(--ios-secondary)]">
+                                  {h.summary_text}
+                                </p>
                               </div>
                             </div>
 
-                            <div className="shrink-0 text-right text-slate-400">
-                              <div>{h.center_rain_mm} mm</div>
-                              <div>{h.wind_kmh} km/j</div>
+                            <div className="ios-tabular shrink-0 text-right">
+                              <div className="font-medium text-[var(--ios-label)]">
+                                {h.center_rain_mm} mm
+                              </div>
+                              <div className="text-[var(--ios-secondary)]">
+                                {h.wind_kmh} km/j
+                              </div>
                             </div>
                           </div>
                         ))}
@@ -289,7 +321,7 @@ export function DailyHistoryTab({
               </div>
             );
           })}
-        </div>
+        </section>
       )}
     </div>
   );
