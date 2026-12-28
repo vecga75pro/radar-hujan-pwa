@@ -23,7 +23,7 @@ import {
   TrendingUp,
   Wind,
 } from 'lucide-react';
-import { SECTOR_LABELS_ID } from '@/lib/geo';
+import { formatSectorRingKey, SECTOR_LABELS_ID } from '@/lib/geo';
 import {
   DailySummary,
   HourlySnapshot,
@@ -450,6 +450,23 @@ export function DashboardClient() {
   const configured = data?.configured ?? false;
   const settings = data?.settings ?? null;
   const snap = data?.latestSnapshot ?? null;
+  const centerSample = Array.isArray(snap?.sector_samples)
+    ? snap.sector_samples.find((s) => s.sector === 'CENTER') ?? snap.sector_samples[0]
+    : undefined;
+  const bmkgMeta = centerSample?.bmkgMeta ?? null;
+  const snapDropMeta = centerSample?.snapDropMeta ?? null;
+  const isCenterRainingNow = Boolean(
+    snap && (snap.center_rain_mm >= 0.15 || snap.origin_sector === 'CENTER')
+  );
+  const originRingKey =
+    snap?.origin_sector && snap.origin_dist_km !== undefined
+      ? formatSectorRingKey(
+          snap.origin_sector,
+          (snap.origin_dist_km === 15 || snap.origin_dist_km === 30
+            ? snap.origin_dist_km
+            : 0) as 0 | 15 | 30
+        )
+      : null;
   const isHomeLocked = settings?.locked_location_key === 'home';
   const hasHomeConfigured =
     settings?.home_lat !== null &&
@@ -919,7 +936,11 @@ export function DashboardClient() {
                         <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                           Status Peringatan
                         </span>
-                        {snap.eta_window ? (
+                        {isCenterRainingNow ? (
+                          <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-xs font-bold text-sky-200">
+                            Sedang berlangsung
+                          </span>
+                        ) : snap.eta_window ? (
                           <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-xs font-bold text-sky-200">
                             ETA {snap.eta_window}
                           </span>
@@ -973,12 +994,17 @@ export function DashboardClient() {
                   <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
                       <Compass size={13} className="text-sky-400" />
-                      <span>Asal &amp; Jarak Sel</span>
+                      <span>Ring / Bucket Asal</span>
                     </div>
                     <p className="mt-1 text-sm font-bold text-slate-100">
                       {snap.origin_sector
-                        ? `${SECTOR_LABELS_ID[snap.origin_sector]} (${snap.origin_dist_km} km)`
-                        : 'Aman (0 km)'}
+                        ? `${SECTOR_LABELS_ID[snap.origin_sector]}`
+                        : 'Aman'}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {originRingKey
+                        ? `Ring ${originRingKey} · ${snap.origin_dist_km} km`
+                        : '0 km (pusat)'}
                     </p>
                   </div>
 
@@ -1045,18 +1071,46 @@ export function DashboardClient() {
                   </div>
                 ) : null}
 
-                {/* Kotak Peringatan Dini Resmi BMKG */}
-                {snap.bmkg_warning ? (
-                  <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-950/35 p-3.5">
-                    <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                {/* Guardrail Audit Snap-Drop (penurunan drastis hujan lebat ke ~0 mm/jam dalam 1-2 jam) */}
+                {snapDropMeta?.detected && snapDropMeta.note ? (
+                  <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-950/35 p-3.5">
+                    <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-rose-300">
                       <AlertTriangle size={14} />
-                      <span>Peringatan Dini Resmi BMKG</span>
+                      <span>Audit Snap-Drop Model Grid</span>
                     </div>
-                    <p className="text-xs leading-relaxed text-amber-100">
-                      {snap.bmkg_warning}
+                    <p className="text-xs leading-relaxed text-rose-100">
+                      {snapDropMeta.note}
                     </p>
                   </div>
                 ) : null}
+
+                {/* Kotak Peringatan Dini Resmi BMKG (Selalu tampil agar cakupan wilayah transparan) */}
+                <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-950/35 p-3.5">
+                  <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                      <AlertTriangle size={14} />
+                      <span>Peringatan Dini Resmi BMKG</span>
+                    </div>
+                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
+                      {bmkgMeta?.scope === 'local_sidoarjo_surabaya_gresik'
+                        ? 'Cakupan: Sidoarjo / Surabaya / Gresik (WIB)'
+                        : 'Cakupan Regional'}
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-amber-100">
+                    {bmkgMeta?.displayMessage ||
+                      snap.bmkg_warning ||
+                      'Tidak ada peringatan spesifik Sidoarjo/Surabaya/Gresik'}
+                  </p>
+                  {bmkgMeta?.regionalNote ? (
+                    <p className="mt-1 text-[11px] text-amber-200/80">
+                      {bmkgMeta.regionalNote}
+                    </p>
+                  ) : null}
+                  <p className="mt-1.5 text-[10px] text-slate-400">
+                    Sumber peta di bawah: estimasi grid 17 titik Open-Meteo (bukan citra CMAX radar Juanda).
+                  </p>
+                </div>
               </>
             ) : (
               <div className="py-6 text-center">

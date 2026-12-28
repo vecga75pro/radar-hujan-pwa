@@ -53,12 +53,14 @@ export async function GET(request: NextRequest) {
     const outcome = await executeLockedWeatherCycle({
       runMidnightMaintenance: true,
       sendPushNotification: true,
+      enableAiAdvice: false, // WAJIB false di jalur inti cron
     });
 
     return NextResponse.json({
       ok: true,
       checkedAt: new Date().toISOString(),
       ...outcome,
+      aiCalled: false,
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown cron error';

@@ -29,6 +29,44 @@ export interface SamplePoint {
   lon: number;
 }
 
+export type RainIntensityBucket = 'none' | 'drizzle' | 'light' | 'heavy' | 'extreme';
+
+export interface BmkgRawAlertMeta {
+  title: string;
+  description: string;
+  pubDate: string | null;
+  matchedAreas: string[];
+  accepted: boolean;
+  rejectReason: string | null;
+}
+
+export interface BmkgAuditMetadata {
+  source: 'BMKG_NOWCAST_RSS';
+  fetchedAt: string;
+  scope: 'local_sidoarjo_surabaya_gresik' | 'regional_jatim' | 'regional_other' | 'outside_indonesia';
+  provinceFilter: string | null;
+  targetAreas: string[];
+  matchedAreas: string[];
+  totalFeedItems: number;
+  acceptedCount: number;
+  rejectedCount: number;
+  hasLocalMatch: boolean;
+  displayMessage: string;
+  regionalNote: string | null;
+  alerts: BmkgRawAlertMeta[];
+  fetchError: string | null;
+}
+
+export interface SnapDropAuditMetadata {
+  detected: boolean;
+  previousCheckedAt: string | null;
+  previousRainMm: number | null;
+  previousStatus: WeatherStatus | null;
+  currentRainMm: number;
+  elapsedHours: number | null;
+  note: string | null;
+}
+
 export interface PointWeatherObservation extends SamplePoint {
   tempC: number;
   humidityPct: number;
@@ -38,11 +76,17 @@ export interface PointWeatherObservation extends SamplePoint {
   windSpeedKmh: number;
   windDirectionDeg: number; // Arah datangnya angin (standar meteorologi: 0 = dari Utara menuju Selatan)
   windGustsKmh: number;
+  // Single source of truth untuk UI radar & audit (opsional agar kompatibel dengan snapshot lama)
+  effectiveRainMm?: number;
+  rainBucket?: RainIntensityBucket;
+  bmkgMeta?: BmkgAuditMetadata;
+  snapDropMeta?: SnapDropAuditMetadata;
 }
 
 export interface RadarAnalysisResult {
   status: WeatherStatus;
-  etaWindow: string | null; // Format: "xx.xx–xx.xx WIB" atau null jika 'none'
+  etaWindow: string | null; // Format: "xx.xx–xx.xx WIB" atau null jika 'none' / sedang berlangsung di pusat
+  isCenterRaining: boolean;
   windKmh: number;
   windDeg: number;
   gustKmh: number;
@@ -52,8 +96,11 @@ export interface RadarAnalysisResult {
   maxSectorRainMm: number;
   originSector: OriginSector | null;
   originDistKm: 0 | 15 | 30;
+  originRingKey: string | null; // Misal: "W_15" atau "CENTER_0"
   cloudTrend: CloudTrend;
   bmkgWarning: string | null;
+  bmkgMeta: BmkgAuditMetadata | null;
+  snapDropMeta: SnapDropAuditMetadata;
   summaryText: string;
   samples: PointWeatherObservation[];
 }

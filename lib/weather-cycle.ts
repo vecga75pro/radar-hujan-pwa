@@ -3,7 +3,7 @@ import {
   generatePracticalAiAdvice,
   shouldCallAiAdvice,
 } from './ai-advice';
-import { fetchBmkgEarlyWarning } from './bmkg';
+import { fetchBmkgEarlyWarningWithMeta } from './bmkg';
 import { aggregateYesterdayAndCleanup } from './daily-aggregation';
 import { isValidCoordinate } from './geo';
 import { dispatchWeatherWebPush, evaluatePushEligibility } from './push';
@@ -72,11 +72,14 @@ export async function getOrCreateUserSettings(): Promise<UserSettings> {
 export async function executeLockedWeatherCycle(options?: {
   runMidnightMaintenance?: boolean;
   sendPushNotification?: boolean;
+  enableAiAdvice?: boolean;
   now?: Date;
 }): Promise<WeatherCycleOutcome> {
   const now = options?.now ?? new Date();
   const runMidnight = options?.runMidnightMaintenance ?? true;
   const sendPush = options?.sendPushNotification ?? true;
+  // Default false: jalur inti /api/cron/weather-check WAJIB deterministik 0 token AI (aiCalled = false)
+  const enableAiAdvice = options?.enableAiAdvice ?? false;
 
   const supabase = getSupabaseAdmin();
   const settings = await getOrCreateUserSettings();
@@ -97,34 +100,37 @@ export async function executeLockedWeatherCycle(options?: {
   const locationKey = settings.locked_location_key || 'home';
   const locationLabel = settings.locked_label || 'Rumah';
 
-  // Ambil data cuaca 17 titik, BMKG, dan snapshot siklus sebelumnya secara paralel
-  const [samples, bmkgWarning, prevSnapRes] = await Promise.all([
+  // Ambil data cuaca 17 titik, BMKG (dengan metadata mentah), dan 3 snapshot siklus sebelumnya secara paralel
+  const [samples, bmkgResult, recentSnapsRes] = await Promise.all([
     fetchOpenMeteoBatch(lockedLat, lockedLon, now),
-    fetchBmkgEarlyWarning(lockedLat, lockedLon),
+    fetchBmkgEarlyWarningWithMeta(lockedLat, lockedLon, locationKey, locationLabel),
     supabase
       .from('hourly_snapshots')
-      .select('center_rain_mm, max_sector_rain_mm, humidity_pct, sector_samples, checked_at')
+      .select('center_rain_mm, max_sector_rain_mm, humidity_pct, sector_samples, checked_at, status')
       .eq('location_key', locationKey)
       .order('checked_at', { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+      .limit(3),
   ]);
 
-  const previousSnapshot = (prevSnapRes.data as HourlySnapshot | null) ?? null;
+  const recentSnapshots = (recentSnapsRes.data as HourlySnapshot[] | null) ?? [];
+  const previousSnapshot = recentSnapshots[0] ?? null;
 
   const analysis = analyzeRadarSnapshot({
     samples,
     previousSnapshot,
-    bmkgWarning,
+    recentSnapshots,
+    bmkgWarning: bmkgResult.warningText,
+    bmkgMeta: bmkgResult.meta,
     locationLabel,
     now,
   });
 
-  // Cek kelayakan AI Saran Praktis (Opsional & Hemat: hanya heavy_rain ke atas & >= 2 jam)
+  // Cek kelayakan AI Saran Praktis (dinonaktifkan di jalur inti cron -> aiCalled selalu false)
   let aiAdvice: string | null = null;
   let aiCalled = false;
 
   if (
+    enableAiAdvice &&
     shouldCallAiAdvice({
       status: analysis.status,
       lastAiCalledAt: settings.last_ai_called_at,

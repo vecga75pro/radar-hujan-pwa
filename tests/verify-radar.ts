@@ -1,17 +1,49 @@
 import assert from 'node:assert/strict';
 import { shouldCallAiAdvice } from '../lib/ai-advice';
-import { buildTravelLocationKey, generateRadarSamplePoints } from '../lib/geo';
+import {
+  filterBmkgAlertsForLocation,
+  NO_SPECIFIC_LOCAL_WARNING_TEXT,
+} from '../lib/bmkg';
+import {
+  buildTravelLocationKey,
+  generateRadarSamplePoints,
+  getCanonicalBearingDeg,
+} from '../lib/geo';
 import { evaluatePushEligibility } from '../lib/push';
 import { formatEtaWindowWib, isWithinQuietHours } from '../lib/time-wib';
 import type { PointWeatherObservation } from '../lib/types';
-import { analyzeRadarSnapshot } from '../lib/weather-engine';
+import {
+  analyzeRadarSnapshot,
+  classifyRainBucket,
+  computeEffectiveRainMm,
+  detectRainSnapDrop,
+} from '../lib/weather-engine';
 
-// 1. Uji 17 titik sampel (1 pusat + 8x15km + 8x30km) & travel key
-const points = generateRadarSamplePoints(-7.25747, 112.75209);
+// 1. Uji 17 titik sampel (1 pusat + 8x15km + 8x30km) & bearing searah jarum jam dari Utara
+const centerLat = -7.365; // Geluran, Sidoarjo
+const centerLon = 112.71;
+const points = generateRadarSamplePoints(centerLat, centerLon);
 assert.equal(points.length, 17, 'Harus menghasilkan 17 titik sampel Open-Meteo batch');
 assert.equal(points[0].sector, 'CENTER');
 assert.equal(points.filter((p) => p.distanceKm === 15).length, 8);
 assert.equal(points.filter((p) => p.distanceKm === 30).length, 8);
+
+const n15 = points.find((p) => p.id === 'N_15')!;
+const e15 = points.find((p) => p.id === 'E_15')!;
+const s15 = points.find((p) => p.id === 'S_15')!;
+const w15 = points.find((p) => p.id === 'W_15')!;
+assert.equal(getCanonicalBearingDeg('N'), 0);
+assert.equal(getCanonicalBearingDeg('NE'), 45);
+assert.equal(getCanonicalBearingDeg('E'), 90);
+assert.equal(getCanonicalBearingDeg('SE'), 135);
+assert.equal(getCanonicalBearingDeg('S'), 180);
+assert.equal(getCanonicalBearingDeg('SW'), 225);
+assert.equal(getCanonicalBearingDeg('W'), 270);
+assert.equal(getCanonicalBearingDeg('NW'), 315);
+assert.ok(n15.lat > centerLat, 'N_15 harus berada di Utara (lat lebih besar)');
+assert.ok(s15.lat < centerLat, 'S_15 harus berada di Selatan (lat lebih kecil)');
+assert.ok(e15.lon > centerLon, 'E_15 harus berada di Timur (lon lebih besar)');
+assert.ok(w15.lon < centerLon, 'W_15 harus berada di Barat (lon lebih kecil)');
 
 const travelKey = buildTravelLocationKey(-7.25747, 112.75209);
 assert.equal(travelKey, 'travel_-7.26_112.75');
@@ -135,5 +167,103 @@ assert.equal(
 // 6. Uji format ETA WIB
 const sampleEta = formatEtaWindowWib(baseDate, 20, 45);
 assert.equal(sampleEta, '14.20–14.45 WIB');
+
+// 7. Uji single source of truth & ETA saat titik pusat (CENTER_0) sudah hujan aktif
+const centerRainingSamples: PointWeatherObservation[] = points.map((p) => {
+  const isCenter = p.sector === 'CENTER';
+  const isW15 = p.sector === 'W' && p.distanceKm === 15;
+  return {
+    ...p,
+    tempC: 26,
+    humidityPct: 92,
+    precipitationMm: isCenter ? 2.1 : isW15 ? 8.0 : 0,
+    nextHourPrecipitationMm: isW15 ? 7.0 : 0.5,
+    weatherCode: isCenter ? 61 : isW15 ? 65 : 2,
+    windSpeedKmh: 10,
+    windDirectionDeg: 270,
+    windGustsKmh: 20,
+  };
+});
+
+const centerRainingResult = analyzeRadarSnapshot({
+  samples: centerRainingSamples,
+  previousSnapshot: null,
+  bmkgWarning: null,
+  locationLabel: 'Geluran Rumah',
+  now: baseDate,
+});
+assert.equal(centerRainingResult.isCenterRaining, true);
+assert.equal(centerRainingResult.etaWindow, null, 'Saat pusat sudah hujan, ETA kedatangan berjam-jam harus null');
+assert.equal(centerRainingResult.originSector, 'CENTER');
+assert.equal(centerRainingResult.originRingKey, 'CENTER_0');
+const expectedMaxRing = Math.max(
+  ...centerRainingResult.samples.slice(1).map((s) => computeEffectiveRainMm(s))
+);
+assert.equal(centerRainingResult.maxSectorRainMm, expectedMaxRing, 'maxSectorRainMm harus cocok dengan array sektor yang dirender');
+assert.equal(centerRainingResult.samples.find((s) => s.id === 'W_15')?.rainBucket, classifyRainBucket(8.0));
+
+// 8. Uji filter keras BMKG (tolak WITA/WIT, tolak luar Jawa Timur, cocokkan SIDOARJO/SURABAYA/GRESIK)
+const bmkgFiltered = filterBmkgAlertsForLocation({
+  lat: centerLat,
+  lon: centerLon,
+  locationKey: 'home',
+  locationLabel: 'Geluran Rumah',
+  items: [
+    {
+      title: 'Peringatan Dini Cuaca Bali',
+      description: 'Hujan lebat di Denpasar pukul 14.00 WITA hingga 16.00 WITA.',
+      pubDate: '2026-12-28T07:00:00Z',
+    },
+    {
+      title: 'Peringatan Dini Cuaca Jawa Timur',
+      description: 'Berpotensi hujan sedang-lebat di KAB. MALANG, KOTA BATU pukul 14.00 WIB s.d. 16.00 WIB.',
+      pubDate: '2026-12-28T07:00:00Z',
+    },
+    {
+      title: 'Peringatan Dini Cuaca Jawa Timur',
+      description: 'Berpotensi hujan sedang-lebat di KAB. SIDOARJO: Taman, Waru, Sedati; KOTA SURABAYA: Wonokromo; KAB. LAMONGAN: Babat pukul 14.00 WIB s.d. 16.30 WIB.',
+      pubDate: '2026-12-28T07:05:00Z',
+    },
+  ],
+});
+assert.equal(bmkgFiltered.meta.hasLocalMatch, true);
+assert.equal(bmkgFiltered.meta.acceptedCount, 1);
+assert.equal(bmkgFiltered.meta.rejectedCount, 2);
+assert.deepEqual(bmkgFiltered.meta.matchedAreas, ['KAB. SIDOARJO', 'KOTA SURABAYA']);
+assert.ok(bmkgFiltered.warningText?.includes('KAB. SIDOARJO'));
+assert.ok(!bmkgFiltered.warningText?.includes('LAMONGAN'), 'Daftar kecamatan/kabupaten di luar 3 wilayah target tidak boleh ikut tampil');
+assert.equal(bmkgFiltered.meta.alerts.length, 3, 'Metadata mentah seluruh item wajib tersimpan untuk audit');
+
+const bmkgEmpty = filterBmkgAlertsForLocation({
+  lat: centerLat,
+  lon: centerLon,
+  locationKey: 'home',
+  locationLabel: 'Geluran Rumah',
+  items: [
+    {
+      title: 'Peringatan Dini Cuaca Sulawesi Selatan',
+      description: 'Hujan lebat pukul 15.00 WITA.',
+      pubDate: null,
+    },
+  ],
+});
+assert.equal(bmkgEmpty.meta.hasLocalMatch, false);
+assert.equal(bmkgEmpty.meta.displayMessage, NO_SPECIFIC_LOCAL_WARNING_TEXT);
+assert.equal(bmkgEmpty.warningText, null);
+
+// 9. Uji guardrail snap-drop (hujan lebat -> 0.03 mm/jam dalam 1 jam)
+const snapDrop = detectRainSnapDrop({
+  currentCenterRainMm: 0.03,
+  recentSnapshots: [
+    {
+      checked_at: new Date(baseDate.getTime() - 60 * 60 * 1000).toISOString(),
+      center_rain_mm: 8.4,
+      status: 'heavy_rain',
+    },
+  ],
+  now: baseDate,
+});
+assert.equal(snapDrop.detected, true);
+assert.ok(snapDrop.note?.includes('0.03 mm/jam'));
 
 console.log('ALL RADAR DETERMINISTIC TESTS PASSED!');

@@ -132,6 +132,33 @@ export function smallestAngleDiffDeg(degA: number, degB: number): number {
   return diff > 180 ? 360 - diff : diff;
 }
 
+export const SECTOR_BEARING_MAP: Record<OriginSector, number> = {
+  CENTER: 0,
+  N: 0,
+  NE: 45,
+  E: 90,
+  SE: 135,
+  S: 180,
+  SW: 225,
+  W: 270,
+  NW: 315,
+};
+
+/**
+ * Mengembalikan bearing kanonis searah jarum jam dari Utara (0°=N, 45°=NE, ..., 315°=NW).
+ * Digunakan bersama oleh generator titik sampel dan komponen peta vektor agar tidak terbalik/terotasi.
+ */
+export function getCanonicalBearingDeg(sector: OriginSector): number {
+  return SECTOR_BEARING_MAP[sector] ?? 0;
+}
+
+/**
+ * Membentuk key ring/bucket kanonis, misalnya "W_15" atau "CENTER_0".
+ */
+export function formatSectorRingKey(sector: OriginSector, distanceKm: 0 | 15 | 30): string {
+  return `${sector}_${distanceKm}`;
+}
+
 export function isValidCoordinate(lat: unknown, lon: unknown): boolean {
   return (
     typeof lat === 'number' &&
