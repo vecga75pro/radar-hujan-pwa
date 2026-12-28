@@ -7,8 +7,12 @@ import {
   getCanonicalBearingDeg,
   SECTOR_LABELS_ID,
 } from '@/lib/geo';
-import { OriginSector, PointWeatherObservation } from '@/lib/types';
-import { RAIN_BUCKET_STYLE, resolveSampleRainBucket } from '@/lib/weather-engine';
+import {
+  OriginSector,
+  PointWeatherObservation,
+  RainIntensityBucket,
+} from '@/lib/types';
+import { resolveSampleRainBucket } from '@/lib/weather-engine';
 
 interface RadarCompassProps {
   samples: PointWeatherObservation[];
@@ -17,6 +21,17 @@ interface RadarCompassProps {
   windDeg: number;
   windKmh: number;
 }
+
+const IOS_BUCKET_VISUAL: Record<
+  RainIntensityBucket,
+  { color: string; radius: number; label: string }
+> = {
+  none: { color: 'var(--ios-node-none)', radius: 3.25, label: 'Aman (< 0.15 mm)' },
+  drizzle: { color: 'var(--ios-green)', radius: 4.5, label: 'Gerimis (0.15–1 mm)' },
+  light: { color: 'var(--ios-blue)', radius: 5.5, label: 'Hujan Ringan (1–5 mm)' },
+  heavy: { color: 'var(--ios-orange)', radius: 6.5, label: 'Hujan Lebat (5–10 mm)' },
+  extreme: { color: 'var(--ios-red)', radius: 7.5, label: 'Sangat Lebat / Badai' },
+};
 
 function polarToCartesian(cx: number, cy: number, r: number, bearingDeg: number) {
   // Konvensi bearing geografis searah jarum jam dari Utara (0°=N atas, 90°=E kanan, 180°=S bawah, 270°=W kiri)
@@ -42,7 +57,7 @@ export function RadarCompass({
   const centerSample = samples.find((s) => s.sector === 'CENTER');
   const ringSamples = samples.filter((s) => s.sector !== 'CENTER');
 
-  // Gunakan bearing kanonis dari sektor yang cocok (menjamin node & garis ancaman tidak terotasi/terbalik)
+  // Bearing kanonis dari sektor ancaman agar tidak pernah terotasi/terbalik
   const originPoint =
     originSector && originSector !== 'CENTER' && originDistKm > 0
       ? polarToCartesian(
@@ -56,34 +71,34 @@ export function RadarCompass({
   const centerBucket = centerSample
     ? resolveSampleRainBucket(centerSample)
     : { effectiveRainMm: 0, rainBucket: 'none' as const };
-  const centerDot = RAIN_BUCKET_STYLE[centerBucket.rainBucket];
+  const centerVisual = IOS_BUCKET_VISUAL[centerBucket.rainBucket];
 
   return (
-    <div className="rounded-2xl border border-slate-800/90 bg-slate-900/70 p-4">
-      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
+    <section className="ios-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b ios-divider px-4 py-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-100">
+          <h3 className="text-[15px] font-semibold tracking-tight text-[var(--ios-label)]">
             Peta Vektor Radar 30 km
           </h3>
-          <p className="text-xs text-slate-400">
+          <p className="text-[12px] text-[var(--ios-secondary)]">
             Estimasi grid 17 titik Open-Meteo (bukan citra CMAX radar Juanda)
           </p>
         </div>
-        <div className="rounded-lg bg-slate-800/90 px-2.5 py-1 text-xs text-slate-300">
-          Angin {windKmh} km/j ({windDeg}°)
-        </div>
+        <span className="ios-tabular rounded-full bg-[var(--ios-elevated)] px-2.5 py-1 text-[12px] font-medium text-[var(--ios-secondary)]">
+          Angin {windKmh} km/j · {windDeg}°
+        </span>
       </div>
 
-      <div className="flex flex-col items-center sm:flex-row sm:justify-around">
+      <div className="flex flex-col items-center px-4 py-4 sm:flex-row sm:justify-around">
         <svg
           viewBox="0 0 280 280"
-          className="h-64 w-64 shrink-0 select-none"
+          className="h-60 w-60 shrink-0 select-none"
           role="img"
           aria-label="Estimasi grid 17 titik 8 arah mata angin radius 15 km dan 30 km"
         >
-          {/* Garis silang kompas */}
+          {/* Sumbu kompas tipis presisi */}
           {COMPASS_DIRECTIONS.map((dir) => {
-            const outer = polarToCartesian(cx, cy, r30 + 6, dir.bearingDeg);
+            const outer = polarToCartesian(cx, cy, r30 + 4, dir.bearingDeg);
             return (
               <line
                 key={dir.sector}
@@ -91,8 +106,8 @@ export function RadarCompass({
                 y1={cy}
                 x2={outer.x}
                 y2={outer.y}
-                stroke="#1e293b"
-                strokeWidth="1"
+                stroke="var(--ios-radar-axis)"
+                strokeWidth="0.75"
               />
             );
           })}
@@ -103,47 +118,70 @@ export function RadarCompass({
             cy={cy}
             r={r30}
             fill="none"
-            stroke="#334155"
-            strokeWidth="1.25"
-            strokeDasharray="4 4"
+            stroke="var(--ios-radar-ring)"
+            strokeWidth="1"
+            strokeDasharray="3 3"
           />
           <circle
             cx={cx}
             cy={cy}
             r={r15}
             fill="none"
-            stroke="#334155"
-            strokeWidth="1.25"
+            stroke="var(--ios-radar-ring)"
+            strokeWidth="1"
           />
 
           {/* Label jarak cincin */}
-          <text x={cx + 4} y={cy - r15 + 11} fill="#64748b" fontSize="9">
+          <text
+            x={cx + 5}
+            y={cy - r15 + 11}
+            fill="var(--ios-secondary)"
+            fontSize="9"
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
             15 km
           </text>
-          <text x={cx + 4} y={cy - r30 + 11} fill="#64748b" fontSize="9">
+          <text
+            x={cx + 5}
+            y={cy - r30 + 11}
+            fill="var(--ios-secondary)"
+            fontSize="9"
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
             30 km
           </text>
 
           {/* Label 8 arah mata angin */}
           {COMPASS_DIRECTIONS.map((dir) => {
-            const labelPos = polarToCartesian(cx, cy, r30 + 20, dir.bearingDeg);
+            const labelPos = polarToCartesian(cx, cy, r30 + 18, dir.bearingDeg);
+            const isCardinal =
+              dir.sector === 'N' ||
+              dir.sector === 'E' ||
+              dir.sector === 'S' ||
+              dir.sector === 'W';
             const isThreatSector = originSector === dir.sector;
             return (
               <text
                 key={`lbl_${dir.sector}`}
                 x={labelPos.x}
-                y={labelPos.y + 3}
+                y={labelPos.y + 3.5}
                 textAnchor="middle"
-                fontSize="10"
-                fontWeight={isThreatSector ? '700' : '500'}
-                fill={isThreatSector ? '#38bdf8' : '#94a3b8'}
+                fontSize={isCardinal ? '10.5' : '9'}
+                fontWeight={isThreatSector || isCardinal ? '600' : '400'}
+                fill={
+                  isThreatSector
+                    ? 'var(--ios-blue)'
+                    : isCardinal
+                      ? 'var(--ios-label)'
+                      : 'var(--ios-secondary)'
+                }
               >
                 {dir.sector}
               </text>
             );
           })}
 
-          {/* Garis vektor ancaman hujan menuju pusat */}
+          {/* Garis vektor ancaman hujan menuju pusat (polos tanpa glow) */}
           {originPoint ? (
             <g>
               <line
@@ -151,30 +189,29 @@ export function RadarCompass({
                 y1={originPoint.y}
                 x2={cx}
                 y2={cy}
-                stroke="#38bdf8"
-                strokeWidth="2.5"
-                strokeDasharray="5 3"
+                stroke="var(--ios-blue)"
+                strokeWidth="2"
+                strokeDasharray="4 3"
               />
               <circle
                 cx={originPoint.x}
                 cy={originPoint.y}
-                r="11"
+                r="10"
                 fill="none"
-                stroke="#38bdf8"
-                strokeOpacity="0.6"
-                strokeWidth="1.5"
+                stroke="var(--ios-blue)"
+                strokeWidth="1.25"
               />
             </g>
           ) : null}
 
-          {/* 16 titik sampel cincin 15km & 30km — menggunakan bucket & bearing kanonis tunggal */}
+          {/* 16 titik sampel — single source of truth dari resolveSampleRainBucket */}
           {ringSamples.map((s) => {
             const radiusPx = s.distanceKm === 15 ? r15 : r30;
             const canonicalBearing = getCanonicalBearingDeg(s.sector);
             const ringKey = formatSectorRingKey(s.sector, s.distanceKm);
             const pos = polarToCartesian(cx, cy, radiusPx, canonicalBearing);
             const { effectiveRainMm, rainBucket } = resolveSampleRainBucket(s);
-            const dot = RAIN_BUCKET_STYLE[rainBucket];
+            const visual = IOS_BUCKET_VISUAL[rainBucket];
             return (
               <g key={ringKey}>
                 <title>
@@ -183,9 +220,9 @@ export function RadarCompass({
                 <circle
                   cx={pos.x}
                   cy={pos.y}
-                  r={dot.radius}
-                  fill={dot.fill}
-                  stroke="#0f172a"
+                  r={visual.radius}
+                  fill={visual.color}
+                  stroke="var(--ios-surface)"
                   strokeWidth="1.5"
                 />
               </g>
@@ -200,28 +237,30 @@ export function RadarCompass({
             <circle
               cx={cx}
               cy={cy}
-              r={centerDot.radius + 3}
-              fill={centerDot.fill}
-              stroke="#f8fafc"
-              strokeWidth="2"
+              r={centerVisual.radius + 2.5}
+              fill={centerVisual.color}
+              stroke="var(--ios-label)"
+              strokeWidth="1.75"
             />
           </g>
         </svg>
 
-        {/* Legenda intensitas — langsung dari RAIN_BUCKET_STYLE */}
-        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-slate-300 sm:mt-0 sm:grid-cols-1">
-          {(['none', 'drizzle', 'light', 'heavy', 'extreme'] as const).map((bucket) => (
-            <div key={bucket} className="flex items-center gap-2">
-              <span
-                className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: RAIN_BUCKET_STYLE[bucket].fill }}
-              />
-              <span>{RAIN_BUCKET_STYLE[bucket].label}</span>
-            </div>
-          ))}
+        {/* Legenda intensitas — palet fungsional iOS */}
+        <div className="ios-tabular mt-3 grid grid-cols-2 gap-x-5 gap-y-2 text-[12px] text-[var(--ios-secondary)] sm:mt-0 sm:grid-cols-1">
+          {(['none', 'drizzle', 'light', 'heavy', 'extreme'] as const).map(
+            (bucket) => (
+              <div key={bucket} className="flex items-center gap-2">
+                <span
+                  className="inline-block h-2.5 w-2.5 rounded-full"
+                  style={{ backgroundColor: IOS_BUCKET_VISUAL[bucket].color }}
+                />
+                <span>{IOS_BUCKET_VISUAL[bucket].label}</span>
+              </div>
+            )
+          )}
         </div>
       </div>
-    </div>
+    </section>
   );
 }
 

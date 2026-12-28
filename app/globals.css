@@ -3,11 +3,75 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
+  --ios-bg: #F2F2F7;
+  --ios-surface: #FFFFFF;
+  --ios-elevated: #F7F7FA;
+  --ios-separator: rgba(60, 60, 67, 0.12);
+  --ios-label: #000000;
+  --ios-secondary: #6C6C70;
+  --ios-tertiary: #8E8E93;
+  --ios-blue: #007AFF;
+  --ios-green: #34C759;
+  --ios-orange: #FF9500;
+  --ios-red: #FF3B30;
+  --ios-tint-blue-bg: rgba(0, 122, 255, 0.10);
+  --ios-tint-green-bg: rgba(52, 199, 89, 0.12);
+  --ios-tint-orange-bg: rgba(255, 149, 0, 0.12);
+  --ios-tint-red-bg: rgba(255, 59, 48, 0.10);
+  --ios-segment-bg: rgba(118, 118, 128, 0.12);
+  --ios-segment-active: #FFFFFF;
+  --ios-segment-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.04);
+  --ios-radar-ring: rgba(60, 60, 67, 0.18);
+  --ios-radar-axis: rgba(60, 60, 67, 0.10);
+  --ios-node-none: rgba(60, 60, 67, 0.24);
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ios-bg: #000000;
+    --ios-surface: #1C1C1E;
+    --ios-elevated: #2C2C2E;
+    --ios-separator: rgba(255, 255, 255, 0.12);
+    --ios-label: #FFFFFF;
+    --ios-secondary: #8E8E93;
+    --ios-tertiary: #636366;
+    --ios-blue: #0A84FF;
+    --ios-green: #30D158;
+    --ios-orange: #FF9F0A;
+    --ios-red: #FF453A;
+    --ios-tint-blue-bg: rgba(10, 132, 255, 0.18);
+    --ios-tint-green-bg: rgba(48, 209, 88, 0.16);
+    --ios-tint-orange-bg: rgba(255, 159, 10, 0.16);
+    --ios-tint-red-bg: rgba(255, 69, 58, 0.18);
+    --ios-segment-bg: rgba(118, 118, 128, 0.24);
+    --ios-segment-active: #636366;
+    --ios-segment-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --ios-radar-ring: rgba(255, 255, 255, 0.18);
+    --ios-radar-axis: rgba(255, 255, 255, 0.09);
+    --ios-node-none: rgba(255, 255, 255, 0.26);
+  }
+}
+
+html,
 body {
-  background-color: #090d16;
-  color: #f1f5f9;
+  background-color: var(--ios-bg);
+  color: var(--ios-label);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", sans-serif;
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ios-card {
+  background-color: var(--ios-surface);
+  border: 0.5px solid var(--ios-separator);
+  border-radius: 16px;
+}
+
+.ios-divider {
+  border-color: var(--ios-separator);
+}
+
+.ios-tabular {
+  font-variant-numeric: tabular-nums;
 }

@@ -5,23 +5,16 @@ import {
   AlertTriangle,
   Bell,
   BellRing,
-  Compass,
-  Droplets,
-  History,
+  CheckCircle2,
   Home,
   Loader2,
   Lock,
   MapPin,
   Navigation,
-  Radar,
   RefreshCw,
   Settings,
-  ShieldCheck,
-  Sparkles,
-  Thermometer,
   TrendingDown,
   TrendingUp,
-  Wind,
 } from 'lucide-react';
 import { formatSectorRingKey, SECTOR_LABELS_ID } from '@/lib/geo';
 import {
@@ -33,7 +26,7 @@ import {
 import { STATUS_LABELS_ID } from '@/lib/weather-engine';
 import DailyHistoryTab from './DailyHistoryTab';
 import RadarCompass from './RadarCompass';
-import WeatherIcon from './WeatherIcon';
+import WeatherGlyph from './WeatherGlyph';
 
 interface DashboardApiResponse {
   configured: boolean;
@@ -58,15 +51,23 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
-const STATUS_CARD_STYLE: Record<WeatherStatus, string> = {
-  none: 'border-emerald-500/30 bg-gradient-to-br from-emerald-950/40 via-slate-900 to-slate-900',
-  drizzle: 'border-cyan-500/35 bg-gradient-to-br from-cyan-950/45 via-slate-900 to-slate-900',
-  light_rain: 'border-sky-500/40 bg-gradient-to-br from-sky-950/50 via-slate-900 to-slate-900',
-  heavy_rain: 'border-amber-500/45 bg-gradient-to-br from-amber-950/50 via-slate-900 to-slate-900',
-  very_heavy_rain:
-    'border-orange-500/50 bg-gradient-to-br from-orange-950/55 via-slate-900 to-slate-900',
-  storm: 'border-rose-500/55 bg-gradient-to-br from-rose-950/60 via-slate-900 to-slate-900',
-};
+function getStatusBadgeStyle(status: WeatherStatus): {
+  color: string;
+  bg: string;
+} {
+  switch (status) {
+    case 'none':
+      return { color: 'var(--ios-green)', bg: 'var(--ios-tint-green-bg)' };
+    case 'drizzle':
+    case 'light_rain':
+      return { color: 'var(--ios-blue)', bg: 'var(--ios-tint-blue-bg)' };
+    case 'heavy_rain':
+    case 'very_heavy_rain':
+      return { color: 'var(--ios-orange)', bg: 'var(--ios-tint-orange-bg)' };
+    case 'storm':
+      return { color: 'var(--ios-red)', bg: 'var(--ios-tint-red-bg)' };
+  }
+}
 
 export function DashboardClient() {
   const [data, setData] = useState<DashboardApiResponse | null>(null);
@@ -174,7 +175,7 @@ export function DashboardClient() {
       setHomeLonInput(pos.coords.longitude.toFixed(5));
       setFeedback({
         type: 'info',
-        text: 'Koordinat GPS tertangkap. Klik "Simpan & Kunci Rumah" untuk mengunci.',
+        text: 'Koordinat GPS tertangkap. Ketuk "Simpan & Kunci Rumah" untuk mengunci.',
       });
     } catch (err: unknown) {
       const msg =
@@ -219,7 +220,7 @@ export function DashboardClient() {
       setShowHomeSetup(false);
       setFeedback({
         type: 'success',
-        text: 'Lokasi Rumah berhasil disimpan & dikunci! Radar 30 km telah diperbarui.',
+        text: 'Lokasi Rumah berhasil disimpan & dikunci.',
       });
       await fetchDashboard();
     } catch (err: unknown) {
@@ -232,10 +233,6 @@ export function DashboardClient() {
     }
   }
 
-  /**
-   * Tombol "Request Lokasi Baru" — satu-satunya jalur untuk mengambil GPS baru
-   * dan menguncinya sebagai `travel_<lat_rounded>_<lon_rounded>`.
-   */
   async function handleConfirmRequestNewLocation(e: React.FormEvent) {
     e.preventDefault();
     setActionBusy('lock_travel');
@@ -267,7 +264,7 @@ export function DashboardClient() {
       setShowTravelModal(false);
       setFeedback({
         type: 'success',
-        text: `Lokasi baru (${lat.toFixed(4)}, ${lon.toFixed(4)}) berhasil dikunci dengan key "${json.settings.locked_location_key}". Riwayat rumah tetap aman terpisah.`,
+        text: `Lokasi baru (${lat.toFixed(4)}, ${lon.toFixed(4)}) dikunci sebagai "${json.settings.locked_location_key}".`,
       });
       await fetchDashboard();
     } catch (err: unknown) {
@@ -283,10 +280,6 @@ export function DashboardClient() {
     }
   }
 
-  /**
-   * Tombol "Kunci ke Rumah" — mengembalikan koordinat aktif ke `home_lat` & `home_lon`
-   * dengan `locked_location_key = 'home'`.
-   */
   async function handleLockBackToHome() {
     setActionBusy('lock_home');
     setFeedback(null);
@@ -304,7 +297,7 @@ export function DashboardClient() {
 
       setFeedback({
         type: 'success',
-        text: 'Koordinat aktif berhasil dikembalikan & dikunci ke Rumah.',
+        text: 'Koordinat aktif dikembalikan & dikunci ke Rumah.',
       });
       await fetchDashboard();
     } catch (err: unknown) {
@@ -317,9 +310,6 @@ export function DashboardClient() {
     }
   }
 
-  /**
-   * Tombol "Aktifkan Notifikasi" — mendaftarkan Web Push VAPID.
-   */
   async function handleEnableNotifications() {
     if (typeof window === 'undefined' || !('Notification' in window)) {
       setFeedback({
@@ -368,7 +358,7 @@ export function DashboardClient() {
       setPushSubscribed(true);
       setFeedback({
         type: 'success',
-        text: 'Notifikasi Web Push peringatan dini hujan berhasil diaktifkan!',
+        text: 'Notifikasi Web Push berhasil diaktifkan.',
       });
     } catch (err: unknown) {
       setFeedback({
@@ -391,7 +381,7 @@ export function DashboardClient() {
       }
       setFeedback({
         type: 'success',
-        text: 'Radar 30 km diperbarui menggunakan koordinat terkunci saat ini.',
+        text: 'Radar diperbarui memakai koordinat terkunci saat ini.',
       });
       await fetchDashboard();
     } catch (err: unknown) {
@@ -425,7 +415,7 @@ export function DashboardClient() {
       setShowNotifySettings(false);
       setFeedback({
         type: 'success',
-        text: `Pengaturan jam senyap (${String(quietStart).padStart(2, '0')}.00–${String(quietEnd).padStart(2, '0')}.00 WIB) tersimpan.`,
+        text: `Jam senyap (${String(quietStart).padStart(2, '0')}.00–${String(quietEnd).padStart(2, '0')}.00 WIB) tersimpan.`,
       });
       await fetchDashboard();
     } catch (err: unknown) {
@@ -440,9 +430,9 @@ export function DashboardClient() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 text-slate-400">
-        <Loader2 className="h-8 w-8 animate-spin text-sky-400" />
-        <p className="text-sm">Memuat Radar Peringatan Dini Hujan 30 km...</p>
+      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 text-[var(--ios-secondary)]">
+        <Loader2 className="h-6 w-6 animate-spin text-[var(--ios-blue)]" />
+        <p className="text-[14px]">Memuat Radar Hujan 30 km...</p>
       </div>
     );
   }
@@ -451,7 +441,8 @@ export function DashboardClient() {
   const settings = data?.settings ?? null;
   const snap = data?.latestSnapshot ?? null;
   const centerSample = Array.isArray(snap?.sector_samples)
-    ? snap.sector_samples.find((s) => s.sector === 'CENTER') ?? snap.sector_samples[0]
+    ? snap.sector_samples.find((s) => s.sector === 'CENTER') ??
+      snap.sector_samples[0]
     : undefined;
   const bmkgMeta = centerSample?.bmkgMeta ?? null;
   const snapDropMeta = centerSample?.snapDropMeta ?? null;
@@ -474,489 +465,242 @@ export function DashboardClient() {
     settings?.home_lon !== null &&
     settings?.home_lon !== undefined;
 
+  const bmkgDisplayMessage =
+    bmkgMeta?.displayMessage ||
+    snap?.bmkg_warning ||
+    'Tidak ada peringatan spesifik Sidoarjo/Surabaya/Gresik';
+  const isBmkgQuiet =
+    bmkgDisplayMessage ===
+      'Tidak ada peringatan spesifik Sidoarjo/Surabaya/Gresik' &&
+    !bmkgMeta?.hasLocalMatch;
+  const hasSnapDrop = Boolean(snapDropMeta?.detected && snapDropMeta.note);
+
   return (
-    <main className="mx-auto max-w-2xl px-4 pb-16 pt-5">
-      {/* Header PWA */}
-      <header className="mb-5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-500/30 bg-sky-500/15 text-sky-300">
-            <Radar size={24} />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-50">
-              Radar Hujan 30 km
-            </h1>
-            <p className="flex items-center gap-1 text-xs text-slate-400">
-              <ShieldCheck size={13} className="text-emerald-400" />
-              <span>Kunci Lokasi Manual · 0 Token AI Inti</span>
-            </p>
-          </div>
+    <main className="mx-auto max-w-xl px-4 pb-16 pt-6">
+      {/* Header bergaya iOS Large Title */}
+      <header className="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-bold leading-tight tracking-tight text-[var(--ios-label)]">
+            Radar Hujan
+          </h1>
+          <p className="text-[13px] text-[var(--ios-secondary)]">
+            Pemantau pribadi radius 30 km · Kunci lokasi manual
+          </p>
         </div>
 
         <button
           type="button"
           onClick={() => setShowNotifySettings((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--ios-surface)] text-[var(--ios-blue)] border border-[var(--ios-separator)] transition active:opacity-70"
           title="Pengaturan Jam Senyap & Notifikasi"
+          aria-label="Pengaturan Jam Senyap"
         >
-          <Settings size={15} />
-          <span className="hidden sm:inline">Jam Senyap</span>
+          <Settings size={18} />
         </button>
       </header>
 
-      {/* Peringatan jika Supabase belum diisi di .env.local */}
+      {/* Banner jika Supabase belum dikonfigurasi */}
       {!configured ? (
-        <div className="mb-5 rounded-2xl border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-200">
+        <div
+          className="mb-4 rounded-2xl border px-4 py-3 text-[13px]"
+          style={{
+            borderColor: 'var(--ios-orange)',
+            backgroundColor: 'var(--ios-tint-orange-bg)',
+            color: 'var(--ios-label)',
+          }}
+        >
           <div className="flex items-start gap-2.5">
-            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-400" />
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-amber-100">
-                Konfigurasi Supabase Belum Terhubung
-              </p>
-              <p className="text-amber-200/90">
-                Salin <code>.env.example</code> menjadi <code>.env.local</code>, jalankan skrip{' '}
-                <code>supabase/schema.sql</code> pada Supabase SQL Editor, lalu isi{' '}
-                <code>NEXT_PUBLIC_SUPABASE_URL</code> dan{' '}
-                <code>SUPABASE_SERVICE_ROLE_KEY</code>.
+            <AlertTriangle
+              size={18}
+              className="mt-0.5 shrink-0"
+              style={{ color: 'var(--ios-orange)' }}
+            />
+            <div>
+              <p className="font-semibold">Konfigurasi Supabase Belum Terhubung</p>
+              <p className="mt-0.5 text-[12px] text-[var(--ios-secondary)]">
+                Salin <code>.env.example</code> menjadi <code>.env.local</code>, jalankan{' '}
+                <code>supabase/schema.sql</code>, lalu isi URL &amp; Service Role Key.
               </p>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* Banner Feedback */}
+      {/* Feedback Banner */}
       {feedback ? (
         <div
-          className={`mb-4 rounded-xl border px-3.5 py-2.5 text-xs ${
-            feedback.type === 'success'
-              ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
-              : feedback.type === 'error'
-                ? 'border-rose-500/40 bg-rose-950/40 text-rose-200'
-                : 'border-sky-500/40 bg-sky-950/40 text-sky-200'
-          }`}
+          className="mb-4 rounded-2xl border px-4 py-2.5 text-[13px]"
+          style={{
+            borderColor:
+              feedback.type === 'success'
+                ? 'var(--ios-green)'
+                : feedback.type === 'error'
+                  ? 'var(--ios-red)'
+                  : 'var(--ios-blue)',
+            backgroundColor:
+              feedback.type === 'success'
+                ? 'var(--ios-tint-green-bg)'
+                : feedback.type === 'error'
+                  ? 'var(--ios-tint-red-bg)'
+                  : 'var(--ios-tint-blue-bg)',
+            color: 'var(--ios-label)',
+          }}
         >
           {feedback.text}
         </div>
       ) : null}
 
-      {/* Panel Lokasi Terkunci & 3 Tombol Wajib */}
-      <section className="mb-5 rounded-2xl border border-slate-800 bg-slate-900/80 p-4 shadow-lg shadow-black/20">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200">
-                <Lock size={11} className="text-sky-400" />
-                LOKASI TERKUNCI
-              </span>
-
-              {settings?.location_locked ? (
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    isHomeLocked
-                      ? 'bg-emerald-500/15 text-emerald-300'
-                      : 'bg-amber-500/15 text-amber-300'
-                  }`}
-                >
-                  {isHomeLocked ? <Home size={11} /> : <Navigation size={11} />}
-                  {isHomeLocked ? 'Mode Rumah' : `Mode Travel (${settings.locked_location_key})`}
-                </span>
-              ) : (
-                <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
-                  Belum Disetup
-                </span>
-              )}
-            </div>
-
-            <h2 className="mt-2 text-base font-bold text-slate-100">
-              {settings?.location_locked
-                ? settings.locked_label
-                : 'Setup Koordinat Rumah Diperlukan'}
-            </h2>
-
-            {settings?.location_locked &&
-            settings.locked_lat !== null &&
-            settings.locked_lon !== null ? (
-              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-400">
-                <span className="inline-flex items-center gap-1 font-mono text-slate-300">
-                  <MapPin size={12} className="text-sky-400" />
-                  {settings.locked_lat.toFixed(5)}, {settings.locked_lon.toFixed(5)}
-                </span>
-                {settings.location_updated_at ? (
-                  <span>
-                    · Dikunci{' '}
-                    {new Date(settings.location_updated_at).toLocaleString('id-ID', {
-                      timeZone: 'Asia/Jakarta',
-                      day: '2-digit',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}{' '}
-                    WIB
-                  </span>
-                ) : null}
-              </p>
-            ) : (
-              <p className="mt-0.5 text-xs text-slate-400">
-                Aplikasi tidak mengambil GPS otomatis saat dibuka. Tetapkan lokasi rumah Anda sekali di bawah.
-              </p>
-            )}
-          </div>
-
-          {hasHomeConfigured ? (
-            <button
-              type="button"
-              onClick={() => setShowHomeSetup((v) => !v)}
-              className="text-xs text-slate-400 underline hover:text-slate-200"
-            >
-              {showHomeSetup ? 'Tutup Edit Rumah' : 'Ubah Titik Rumah'}
-            </button>
-          ) : null}
-        </div>
-
-        {/* Tombol Aksi Utama sesuai spesifikasi */}
-        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <button
-            type="button"
-            disabled={!configured || actionBusy !== null}
-            onClick={() => setShowTravelModal((v) => !v)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/15 px-3.5 py-2.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 disabled:opacity-50"
-          >
-            {actionBusy === 'lock_travel' ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : (
-              <Navigation size={15} />
-            )}
-            <span>Request Lokasi Baru</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!configured || !hasHomeConfigured || isHomeLocked || actionBusy !== null}
-            onClick={handleLockBackToHome}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:opacity-45"
-          >
-            {actionBusy === 'lock_home' ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : (
-              <Home size={15} />
-            )}
-            <span>Kunci ke Rumah</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={!configured || actionBusy !== null}
-            onClick={handleEnableNotifications}
-            className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition disabled:opacity-50 ${
-              pushSubscribed
-                ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
-                : 'border-slate-700 bg-slate-800 text-slate-100 hover:bg-slate-700'
-            }`}
-          >
-            {actionBusy === 'enable_push' ? (
-              <Loader2 size={15} className="animate-spin" />
-            ) : pushSubscribed ? (
-              <BellRing size={15} className="text-indigo-300" />
-            ) : (
-              <Bell size={15} />
-            )}
-            <span>{pushSubscribed ? 'Notifikasi Aktif' : 'Aktifkan Notifikasi'}</span>
-          </button>
-        </div>
-
-        {/* Form Konfirmasi Request Lokasi Baru (Mode Travel) */}
-        {showTravelModal ? (
-          <form
-            onSubmit={handleConfirmRequestNewLocation}
-            className="mt-4 rounded-xl border border-sky-500/30 bg-slate-950/80 p-3.5"
-          >
-            <p className="text-xs font-semibold text-sky-300">
-              Kunci Koordinat GPS Baru (Mode Bepergian)
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-400">
-              Mengambil GPS saat ini satu kali lalu menyimpan ke{' '}
-              <code>travel_&lt;lat&gt;_&lt;lon&gt;</code> agar riwayat rumah tidak tercampur.
-            </p>
-            <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
-              <input
-                type="text"
-                value={travelLabelInput}
-                onChange={(e) => setTravelLabelInput(e.target.value)}
-                placeholder="Label lokasi (misal: Kantor / Stasiun)"
-                className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="submit"
-                  disabled={actionBusy !== null}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-                >
-                  {actionBusy === 'lock_travel' ? (
-                    <Loader2 size={14} className="animate-spin" />
-                  ) : (
-                    <Lock size={14} />
-                  )}
-                  <span>Ambil GPS &amp; Kunci</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowTravelModal(false)}
-                  className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  Batal
-                </button>
-              </div>
-            </div>
-          </form>
-        ) : null}
-
-        {/* Form Setup Awal / Edit Lokasi Rumah */}
-        {showHomeSetup ? (
-          <form
-            onSubmit={handleSaveHomeSetup}
-            className="mt-4 space-y-3 rounded-xl border border-emerald-500/30 bg-slate-950/85 p-3.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-semibold text-emerald-300">
-                  Setup Koordinat Rumah (`locked_location_key = &apos;home&apos;`)
-                </p>
-                <p className="text-[11px] text-slate-400">
-                  Cron 1 jam akan selalu memantau titik terkunci tanpa bergantung pada browser.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={actionBusy !== null}
-                onClick={handleFillHomeFromGps}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20"
-              >
-                {actionBusy === 'gps_home' ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <MapPin size={13} />
-                )}
-                <span>Isi dari GPS Saat Ini</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
-                  Label Rumah
-                </label>
-                <input
-                  type="text"
-                  value={homeLabelInput}
-                  onChange={(e) => setHomeLabelInput(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
-                  placeholder="Rumah"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
-                  Latitude (contoh: -7.25747)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={homeLatInput}
-                  onChange={(e) => setHomeLatInput(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
-                  placeholder="-7.25747"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
-                  Longitude (contoh: 112.75209)
-                </label>
-                <input
-                  type="number"
-                  step="any"
-                  required
-                  value={homeLonInput}
-                  onChange={(e) => setHomeLonInput(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-slate-100 focus:border-emerald-500 focus:outline-none"
-                  placeholder="112.75209"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2">
-              {hasHomeConfigured ? (
-                <button
-                  type="button"
-                  onClick={() => setShowHomeSetup(false)}
-                  className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  Tutup
-                </button>
-              ) : null}
-              <button
-                type="submit"
-                disabled={!configured || actionBusy !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
-              >
-                {actionBusy === 'setup_home' ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : (
-                  <Lock size={14} />
-                )}
-                <span>Simpan &amp; Kunci Rumah</span>
-              </button>
-            </div>
-          </form>
-        ) : null}
-
-        {/* Panel Pengaturan Jam Senyap */}
-        {showNotifySettings ? (
-          <form
-            onSubmit={handleSaveNotifyPreferences}
-            className="mt-4 space-y-3 rounded-xl border border-slate-700 bg-slate-950/90 p-3.5"
-          >
-            <p className="text-xs font-semibold text-slate-200">
-              Pengaturan Jam Senyap &amp; Ambang Peringatan Web Push
-            </p>
-            <p className="text-[11px] text-slate-400">
-              Selama jam senyap, notifikasi hanya dikirim jika status mencapai{' '}
-              <strong>Hujan Lebat (`heavy_rain`) ke atas</strong>.
-            </p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
-                  Mulai Senyap (Jam WIB)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={quietStart}
-                  onChange={(e) => setQuietStart(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
-                  Selesai Senyap (Jam WIB)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={quietEnd}
-                  onChange={(e) => setQuietEnd(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] text-slate-400">
-                  Ambang Minimum Normal
-                </label>
-                <select
-                  value={minNotifyStatus}
-                  onChange={(e) =>
-                    setMinNotifyStatus(
-                      e.target.value as Exclude<WeatherStatus, 'none'>
-                    )
-                  }
-                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100"
-                >
-                  <option value="drizzle">Gerimis ke atas</option>
-                  <option value="light_rain">Hujan Ringan ke atas</option>
-                  <option value="heavy_rain">Hujan Lebat ke atas</option>
-                  <option value="very_heavy_rain">Hujan Sangat Lebat ke atas</option>
-                  <option value="storm">Hanya Badai Petir</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowNotifySettings(false)}
-                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={actionBusy !== null}
-                className="rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-              >
-                Simpan Preferensi
-              </button>
-            </div>
-          </form>
-        ) : null}
-      </section>
-
-      {/* Navigasi Tab: Radar Keputusan vs Riwayat Harian */}
-      <div className="mb-4 grid grid-cols-2 rounded-2xl border border-slate-800 bg-slate-900/90 p-1">
+      {/* Segmented Control iOS */}
+      <div
+        className="mb-4 grid grid-cols-2 rounded-[10px] p-[2px]"
+        style={{ backgroundColor: 'var(--ios-segment-bg)' }}
+      >
         <button
           type="button"
           onClick={() => setActiveTab('radar')}
-          className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
+          className="rounded-[8px] py-1.5 text-[13px] font-semibold transition"
+          style={
             activeTab === 'radar'
-              ? 'bg-slate-800 text-sky-300 shadow'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
+              ? {
+                  backgroundColor: 'var(--ios-segment-active)',
+                  color: 'var(--ios-label)',
+                  boxShadow: 'var(--ios-segment-shadow)',
+                }
+              : { color: 'var(--ios-secondary)' }
+          }
         >
-          <Radar size={15} />
-          <span>Keputusan Radar</span>
+          Keputusan Radar
         </button>
         <button
           type="button"
           onClick={() => setActiveTab('history')}
-          className={`inline-flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition ${
+          className="rounded-[8px] py-1.5 text-[13px] font-semibold transition"
+          style={
             activeTab === 'history'
-              ? 'bg-slate-800 text-sky-300 shadow'
-              : 'text-slate-400 hover:text-slate-200'
-          }`}
+              ? {
+                  backgroundColor: 'var(--ios-segment-active)',
+                  color: 'var(--ios-label)',
+                  boxShadow: 'var(--ios-segment-shadow)',
+                }
+              : { color: 'var(--ios-secondary)' }
+          }
         >
-          <History size={15} />
-          <span>Riwayat Harian</span>
+          Riwayat Harian
         </button>
       </div>
 
+      {/* Pengaturan Jam Senyap (Collapsible Grouped Card) */}
+      {showNotifySettings ? (
+        <form
+          onSubmit={handleSaveNotifyPreferences}
+          className="ios-card mb-4 overflow-hidden"
+        >
+          <div className="border-b ios-divider px-4 py-3">
+            <p className="text-[15px] font-semibold text-[var(--ios-label)]">
+              Jam Senyap &amp; Ambang Notifikasi
+            </p>
+            <p className="text-[12px] text-[var(--ios-secondary)]">
+              Saat jam senyap, notifikasi hanya dikirim untuk hujan lebat ke atas.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 px-4 py-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-[12px] text-[var(--ios-secondary)]">
+                Mulai (WIB)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={23}
+                value={quietStart}
+                onChange={(e) => setQuietStart(Number(e.target.value))}
+                className="ios-tabular w-full rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-elevated)] px-3 py-2 text-[14px] text-[var(--ios-label)] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] text-[var(--ios-secondary)]">
+                Selesai (WIB)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={23}
+                value={quietEnd}
+                onChange={(e) => setQuietEnd(Number(e.target.value))}
+                className="ios-tabular w-full rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-elevated)] px-3 py-2 text-[14px] text-[var(--ios-label)] focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] text-[var(--ios-secondary)]">
+                Ambang Normal
+              </label>
+              <select
+                value={minNotifyStatus}
+                onChange={(e) =>
+                  setMinNotifyStatus(
+                    e.target.value as Exclude<WeatherStatus, 'none'>
+                  )
+                }
+                className="w-full rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-elevated)] px-3 py-2 text-[14px] text-[var(--ios-label)] focus:outline-none"
+              >
+                <option value="drizzle">Gerimis ke atas</option>
+                <option value="light_rain">Hujan Ringan ke atas</option>
+                <option value="heavy_rain">Hujan Lebat ke atas</option>
+                <option value="very_heavy_rain">Sangat Lebat ke atas</option>
+                <option value="storm">Hanya Badai Petir</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 border-t ios-divider px-4 py-2.5">
+            <button
+              type="button"
+              onClick={() => setShowNotifySettings(false)}
+              className="rounded-[10px] px-3 py-1.5 text-[13px] font-medium text-[var(--ios-secondary)]"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={actionBusy !== null}
+              className="rounded-[10px] px-4 py-1.5 text-[13px] font-semibold text-white"
+              style={{ backgroundColor: 'var(--ios-blue)' }}
+            >
+              Simpan
+            </button>
+          </div>
+        </form>
+      ) : null}
+
       {activeTab === 'radar' ? (
         <div className="space-y-4">
-          {/* Kartu Keputusan Utama */}
-          <section
-            className={`rounded-2xl border p-5 shadow-xl ${
-              snap ? STATUS_CARD_STYLE[snap.status] : 'border-slate-800 bg-slate-900/70'
-            }`}
-          >
+          {/* KARTU UTAMA: Keputusan Cuaca Saat Ini */}
+          <section className="ios-card overflow-hidden">
             {snap ? (
               <>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-4">
-                    <WeatherIcon status={snap.status} size="xl" />
+                <div className="flex items-start justify-between gap-3 px-4 py-4">
+                  <div className="flex items-center gap-3.5">
+                    <WeatherGlyph status={snap.status} size={46} />
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                          Status Peringatan
+                        <span
+                          className="ios-tabular inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold"
+                          style={{
+                            color: getStatusBadgeStyle(snap.status).color,
+                            backgroundColor: getStatusBadgeStyle(snap.status).bg,
+                          }}
+                        >
+                          {isCenterRainingNow
+                            ? 'Sedang berlangsung'
+                            : snap.eta_window
+                              ? `ETA ${snap.eta_window}`
+                              : 'Radius 30 km aman'}
                         </span>
-                        {isCenterRainingNow ? (
-                          <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-xs font-bold text-sky-200">
-                            Sedang berlangsung
-                          </span>
-                        ) : snap.eta_window ? (
-                          <span className="rounded-full bg-sky-500/20 px-2.5 py-0.5 text-xs font-bold text-sky-200">
-                            ETA {snap.eta_window}
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                            Radius 30 km Aman
-                          </span>
-                        )}
                       </div>
-
-                      <h2 className="mt-1 text-xl font-extrabold text-slate-50">
+                      <h2 className="mt-1 text-[22px] font-bold tracking-tight text-[var(--ios-label)]">
                         {STATUS_LABELS_ID[snap.status]}
                       </h2>
-
-                      <p className="mt-0.5 text-xs text-slate-400">
-                        Pembaruan terakhir:{' '}
+                      <p className="ios-tabular text-[12px] text-[var(--ios-secondary)]">
+                        Diperbarui{' '}
                         {new Date(snap.checked_at).toLocaleString('id-ID', {
                           timeZone: 'Asia/Jakarta',
                           hour: '2-digit',
@@ -973,176 +717,221 @@ export function DashboardClient() {
                     type="button"
                     disabled={actionBusy !== null}
                     onClick={handleManualRadarRefresh}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--ios-elevated)] text-[var(--ios-blue)] transition active:opacity-70 disabled:opacity-40"
                     title="Cek ulang cuaca pada koordinat terkunci"
+                    aria-label="Cek ulang radar"
                   >
                     <RefreshCw
-                      size={14}
-                      className={actionBusy === 'refresh_radar' ? 'animate-spin text-sky-400' : ''}
+                      size={16}
+                      className={actionBusy === 'refresh_radar' ? 'animate-spin' : ''}
                     />
-                    <span className="hidden sm:inline">Cek Ulang</span>
                   </button>
                 </div>
 
-                {/* Ringkasan Deterministik 0-Token AI */}
-                <p className="mt-4 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5 text-sm leading-relaxed text-slate-200">
-                  {snap.summary_text}
-                </p>
+                <div className="border-t ios-divider px-4 py-3">
+                  <p className="text-[14px] leading-relaxed text-[var(--ios-label)]">
+                    {snap.summary_text}
+                  </p>
+                </div>
 
-                {/* Grid Metrik Vektor Radar */}
-                <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                      <Compass size={13} className="text-sky-400" />
-                      <span>Ring / Bucket Asal</span>
-                    </div>
-                    <p className="mt-1 text-sm font-bold text-slate-100">
+                {/* Inset Grouped Metrics 2x2 dengan garis tipis */}
+                <div className="grid grid-cols-2 border-t ios-divider">
+                  <div className="border-b border-r ios-divider px-4 py-3">
+                    <p className="text-[12px] text-[var(--ios-secondary)]">
+                      Suhu &amp; Kelembapan
+                    </p>
+                    <p className="ios-tabular mt-0.5 text-[18px] font-semibold text-[var(--ios-label)]">
+                      {snap.temp_c ?? '-'}°C
+                    </p>
+                    <p className="ios-tabular text-[12px] text-[var(--ios-secondary)]">
+                      Lembap {snap.humidity_pct ?? '-'}%
+                    </p>
+                  </div>
+
+                  <div className="border-b ios-divider px-4 py-3">
+                    <p className="text-[12px] text-[var(--ios-secondary)]">
+                      Kecepatan Angin
+                    </p>
+                    <p className="ios-tabular mt-0.5 text-[18px] font-semibold text-[var(--ios-label)]">
+                      {snap.wind_kmh} km/j
+                    </p>
+                    <p className="ios-tabular text-[12px] text-[var(--ios-secondary)]">
+                      Gust {snap.gust_kmh} km/j
+                    </p>
+                  </div>
+
+                  <div className="border-r ios-divider px-4 py-3">
+                    <p className="text-[12px] text-[var(--ios-secondary)]">
+                      Ring / Bucket Asal
+                    </p>
+                    <p className="mt-0.5 text-[15px] font-semibold text-[var(--ios-label)]">
                       {snap.origin_sector
-                        ? `${SECTOR_LABELS_ID[snap.origin_sector]}`
+                        ? SECTOR_LABELS_ID[snap.origin_sector]
                         : 'Aman'}
                     </p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="ios-tabular text-[12px] text-[var(--ios-secondary)]">
                       {originRingKey
                         ? `Ring ${originRingKey} · ${snap.origin_dist_km} km`
                         : '0 km (pusat)'}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                      <Wind size={13} className="text-cyan-400" />
-                      <span>Kecepatan Angin</span>
-                    </div>
-                    <p className="mt-1 text-sm font-bold text-slate-100">
-                      {snap.wind_kmh} km/jam
+                  <div className="px-4 py-3">
+                    <p className="text-[12px] text-[var(--ios-secondary)]">
+                      Tren Sel Awan
                     </p>
-                    <p className="text-[11px] text-slate-400">
-                      Gust {snap.gust_kmh} km/jam
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                      <Droplets size={13} className="text-blue-400" />
-                      <span>Tren Sel Awan</span>
-                    </div>
-                    <p className="mt-1 flex items-center gap-1 text-sm font-bold text-slate-100">
+                    <p className="mt-0.5 flex items-center gap-1 text-[15px] font-semibold text-[var(--ios-label)]">
                       {snap.cloud_trend === 'growing' ? (
                         <>
-                          <TrendingUp size={15} className="text-amber-400" />
+                          <TrendingUp
+                            size={15}
+                            style={{ color: 'var(--ios-orange)' }}
+                          />
                           <span>Tumbuh</span>
                         </>
                       ) : snap.cloud_trend === 'decaying' ? (
                         <>
-                          <TrendingDown size={15} className="text-emerald-400" />
+                          <TrendingDown
+                            size={15}
+                            style={{ color: 'var(--ios-green)' }}
+                          />
                           <span>Meluruh</span>
                         </>
                       ) : (
                         <span>Stabil</span>
                       )}
                     </p>
-                    <p className="text-[11px] text-slate-400">
-                      Pusat {snap.center_rain_mm} mm · Sektor {snap.max_sector_rain_mm} mm
+                    <p className="ios-tabular text-[12px] text-[var(--ios-secondary)]">
+                      Pusat {snap.center_rain_mm} · Sektor {snap.max_sector_rain_mm} mm
                     </p>
                   </div>
-
-                  <div className="rounded-xl border border-slate-800/80 bg-slate-950/50 p-3">
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                      <Thermometer size={13} className="text-orange-400" />
-                      <span>Suhu &amp; Lembap</span>
-                    </div>
-                    <p className="mt-1 text-sm font-bold text-slate-100">
-                      {snap.temp_c ?? '-'}°C · {snap.humidity_pct ?? '-'}%
-                    </p>
-                    <p className="text-[11px] text-slate-400">Titik terkunci</p>
-                  </div>
-                </div>
-
-                {/* Kotak AI Saran Praktis (Hanya muncul saat status >= heavy_rain) */}
-                {snap.ai_advice ? (
-                  <div className="mt-4 rounded-xl border border-indigo-500/35 bg-indigo-950/40 p-3.5">
-                    <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
-                      <Sparkles size={14} />
-                      <span>Saran Praktis AI (Gemini Flash-Lite)</span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-indigo-100">
-                      {snap.ai_advice}
-                    </p>
-                  </div>
-                ) : null}
-
-                {/* Guardrail Audit Snap-Drop (penurunan drastis hujan lebat ke ~0 mm/jam dalam 1-2 jam) */}
-                {snapDropMeta?.detected && snapDropMeta.note ? (
-                  <div className="mt-3 rounded-xl border border-rose-500/40 bg-rose-950/35 p-3.5">
-                    <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-rose-300">
-                      <AlertTriangle size={14} />
-                      <span>Audit Snap-Drop Model Grid</span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-rose-100">
-                      {snapDropMeta.note}
-                    </p>
-                  </div>
-                ) : null}
-
-                {/* Kotak Peringatan Dini Resmi BMKG (Selalu tampil agar cakupan wilayah transparan) */}
-                <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-950/35 p-3.5">
-                  <div className="mb-1 flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
-                      <AlertTriangle size={14} />
-                      <span>Peringatan Dini Resmi BMKG</span>
-                    </div>
-                    <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-200">
-                      {bmkgMeta?.scope === 'local_sidoarjo_surabaya_gresik'
-                        ? 'Cakupan: Sidoarjo / Surabaya / Gresik (WIB)'
-                        : 'Cakupan Regional'}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-amber-100">
-                    {bmkgMeta?.displayMessage ||
-                      snap.bmkg_warning ||
-                      'Tidak ada peringatan spesifik Sidoarjo/Surabaya/Gresik'}
-                  </p>
-                  {bmkgMeta?.regionalNote ? (
-                    <p className="mt-1 text-[11px] text-amber-200/80">
-                      {bmkgMeta.regionalNote}
-                    </p>
-                  ) : null}
-                  <p className="mt-1.5 text-[10px] text-slate-400">
-                    Sumber peta di bawah: estimasi grid 17 titik Open-Meteo (bukan citra CMAX radar Juanda).
-                  </p>
                 </div>
               </>
             ) : (
-              <div className="py-6 text-center">
-                <p className="text-sm font-semibold text-slate-200">
-                  Belum Ada Snapshot Cuaca pada Lokasi Ini
+              <div className="px-4 py-8 text-center">
+                <p className="text-[15px] font-semibold text-[var(--ios-label)]">
+                  Belum Ada Snapshot Cuaca
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-[13px] text-[var(--ios-secondary)]">
                   {settings?.location_locked
-                    ? 'Klik tombol di bawah untuk mengambil analisis radar 30 km pertama.'
-                    : 'Simpan & kunci lokasi rumah terlebih dahulu untuk memulai pemantauan radar 30 km.'}
+                    ? 'Ketuk tombol di bawah untuk mengambil data radar pertama.'
+                    : 'Simpan & kunci lokasi rumah terlebih dahulu.'}
                 </p>
                 {settings?.location_locked ? (
                   <button
                     type="button"
                     disabled={actionBusy !== null}
                     onClick={handleManualRadarRefresh}
-                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
+                    className="mt-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-semibold text-white"
+                    style={{ backgroundColor: 'var(--ios-blue)' }}
                   >
                     {actionBusy === 'refresh_radar' ? (
-                      <Loader2 size={15} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" />
                     ) : (
-                      <RefreshCw size={15} />
+                      <RefreshCw size={14} />
                     )}
-                    <span>Ambil Radar 30 km Sekarang</span>
+                    <span>Ambil Radar Sekarang</span>
                   </button>
                 ) : null}
               </div>
             )}
           </section>
 
-          {/* Visualisasi Peta Vektor Radar 17 Titik */}
-          {snap && Array.isArray(snap.sector_samples) && snap.sector_samples.length > 0 ? (
+          {/* Guardrail Audit Snap-Drop — mencolok HANYA jika detected = true */}
+          {hasSnapDrop && snapDropMeta?.note ? (
+            <section
+              className="rounded-2xl border px-4 py-3"
+              style={{
+                borderColor: 'var(--ios-red)',
+                backgroundColor: 'var(--ios-tint-red-bg)',
+              }}
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  size={18}
+                  className="mt-0.5 shrink-0"
+                  style={{ color: 'var(--ios-red)' }}
+                />
+                <div>
+                  <p className="text-[13px] font-semibold text-[var(--ios-label)]">
+                    Audit Snap-Drop Model Grid
+                  </p>
+                  <p className="ios-tabular mt-0.5 text-[12px] leading-relaxed text-[var(--ios-label)]">
+                    {snapDropMeta.note}
+                  </p>
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {/* Kartu Peringatan BMKG — tenang 1 baris saat aman, mencolok saat ada peringatan lokal */}
+          {snap ? (
+            isBmkgQuiet ? (
+              <section className="ios-card flex items-center justify-between gap-3 px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CheckCircle2
+                    size={16}
+                    className="shrink-0"
+                    style={{ color: 'var(--ios-green)' }}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-[var(--ios-label)]">
+                      BMKG: {bmkgDisplayMessage}
+                    </p>
+                    {bmkgMeta?.regionalNote ? (
+                      <p className="truncate text-[11px] text-[var(--ios-secondary)]">
+                        {bmkgMeta.regionalNote}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-full bg-[var(--ios-elevated)] px-2 py-0.5 text-[10px] font-medium text-[var(--ios-secondary)]">
+                  WIB
+                </span>
+              </section>
+            ) : (
+              <section
+                className="rounded-2xl border px-4 py-3.5"
+                style={{
+                  borderColor: 'var(--ios-orange)',
+                  backgroundColor: 'var(--ios-tint-orange-bg)',
+                }}
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle
+                    size={18}
+                    className="mt-0.5 shrink-0"
+                    style={{ color: 'var(--ios-orange)' }}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[13px] font-semibold text-[var(--ios-label)]">
+                        Peringatan Dini BMKG
+                      </p>
+                      <span className="rounded-full bg-[var(--ios-surface)] px-2 py-0.5 text-[10px] font-medium text-[var(--ios-secondary)]">
+                        {bmkgMeta?.scope === 'local_sidoarjo_surabaya_gresik'
+                          ? 'Sidoarjo / Surabaya / Gresik (WIB)'
+                          : 'Regional'}
+                      </span>
+                    </div>
+                    <p className="ios-tabular mt-1 text-[13px] leading-relaxed text-[var(--ios-label)]">
+                      {bmkgDisplayMessage}
+                    </p>
+                    {bmkgMeta?.regionalNote ? (
+                      <p className="mt-1 text-[11px] text-[var(--ios-secondary)]">
+                        {bmkgMeta.regionalNote}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </section>
+            )
+          ) : null}
+
+          {/* Peta Vektor Radar 30 km (Instrumen iOS polos) */}
+          {snap &&
+          Array.isArray(snap.sector_samples) &&
+          snap.sector_samples.length > 0 ? (
             <RadarCompass
               samples={snap.sector_samples}
               originSector={snap.origin_sector}
@@ -1151,6 +940,240 @@ export function DashboardClient() {
               windKmh={snap.wind_kmh}
             />
           ) : null}
+
+          {/* Panel Lokasi Terkunci (Inset Grouped) */}
+          <section className="ios-card overflow-hidden">
+            <div className="flex items-start justify-between gap-3 px-4 py-3.5">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--ios-secondary)]">
+                  <Lock size={12} style={{ color: 'var(--ios-blue)' }} />
+                  <span>
+                    {settings?.location_locked
+                      ? isHomeLocked
+                        ? 'Lokasi Terkunci · Rumah'
+                        : `Lokasi Terkunci · Travel (${settings.locked_location_key})`
+                      : 'Lokasi Belum Disetup'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[16px] font-semibold text-[var(--ios-label)]">
+                  {settings?.location_locked
+                    ? settings.locked_label
+                    : 'Setup Koordinat Rumah'}
+                </p>
+                {settings?.location_locked &&
+                settings.locked_lat !== null &&
+                settings.locked_lon !== null ? (
+                  <p className="ios-tabular mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-[var(--ios-secondary)]">
+                    <MapPin size={12} />
+                    <span>
+                      {settings.locked_lat.toFixed(5)},{' '}
+                      {settings.locked_lon.toFixed(5)}
+                    </span>
+                    {settings.location_updated_at ? (
+                      <span>
+                        · Dikunci{' '}
+                        {new Date(settings.location_updated_at).toLocaleString(
+                          'id-ID',
+                          {
+                            timeZone: 'Asia/Jakarta',
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          }
+                        )}{' '}
+                        WIB
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
+              </div>
+
+              {hasHomeConfigured ? (
+                <button
+                  type="button"
+                  onClick={() => setShowHomeSetup((v) => !v)}
+                  className="shrink-0 text-[13px] font-medium"
+                  style={{ color: 'var(--ios-blue)' }}
+                >
+                  {showHomeSetup ? 'Tutup' : 'Ubah'}
+                </button>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-1 divide-y ios-divider border-t sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <button
+                type="button"
+                disabled={!configured || actionBusy !== null}
+                onClick={() => setShowTravelModal((v) => !v)}
+                className="flex items-center justify-center gap-2 px-3 py-3 text-[13px] font-semibold transition active:opacity-60 disabled:opacity-40"
+                style={{ color: 'var(--ios-blue)' }}
+              >
+                {actionBusy === 'lock_travel' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Navigation size={15} />
+                )}
+                <span>Request Lokasi Baru</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={
+                  !configured ||
+                  !hasHomeConfigured ||
+                  isHomeLocked ||
+                  actionBusy !== null
+                }
+                onClick={handleLockBackToHome}
+                className="flex items-center justify-center gap-2 px-3 py-3 text-[13px] font-semibold transition active:opacity-60 disabled:opacity-35"
+                style={{ color: 'var(--ios-green)' }}
+              >
+                {actionBusy === 'lock_home' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Home size={15} />
+                )}
+                <span>Kunci ke Rumah</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!configured || actionBusy !== null}
+                onClick={handleEnableNotifications}
+                className="flex items-center justify-center gap-2 px-3 py-3 text-[13px] font-semibold transition active:opacity-60 disabled:opacity-40"
+                style={{
+                  color: pushSubscribed
+                    ? 'var(--ios-green)'
+                    : 'var(--ios-blue)',
+                }}
+              >
+                {actionBusy === 'enable_push' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : pushSubscribed ? (
+                  <BellRing size={15} />
+                ) : (
+                  <Bell size={15} />
+                )}
+                <span>
+                  {pushSubscribed ? 'Notifikasi Aktif' : 'Aktifkan Notifikasi'}
+                </span>
+              </button>
+            </div>
+
+            {showTravelModal ? (
+              <form
+                onSubmit={handleConfirmRequestNewLocation}
+                className="border-t ios-divider bg-[var(--ios-elevated)] px-4 py-3.5"
+              >
+                <p className="text-[13px] font-semibold text-[var(--ios-label)]">
+                  Kunci Koordinat GPS Baru
+                </p>
+                <p className="mt-0.5 text-[12px] text-[var(--ios-secondary)]">
+                  Mengambil GPS satu kali dan menyimpan ke{' '}
+                  <code>travel_&lt;lat&gt;_&lt;lon&gt;</code>.
+                </p>
+                <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={travelLabelInput}
+                    onChange={(e) => setTravelLabelInput(e.target.value)}
+                    placeholder="Label lokasi"
+                    className="flex-1 rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-surface)] px-3 py-2 text-[14px] text-[var(--ios-label)] focus:outline-none"
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      disabled={actionBusy !== null}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[10px] px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-50"
+                      style={{ backgroundColor: 'var(--ios-blue)' }}
+                    >
+                      <span>Ambil &amp; Kunci</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowTravelModal(false)}
+                      className="rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-surface)] px-3 py-2 text-[13px] text-[var(--ios-secondary)]"
+                    >
+                      Batal
+                    </button>
+                  </div>
+                </div>
+              </form>
+            ) : null}
+
+            {showHomeSetup ? (
+              <form
+                onSubmit={handleSaveHomeSetup}
+                className="space-y-3 border-t ios-divider bg-[var(--ios-elevated)] px-4 py-3.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[13px] font-semibold text-[var(--ios-label)]">
+                    Setup Koordinat Rumah
+                  </p>
+                  <button
+                    type="button"
+                    disabled={actionBusy !== null}
+                    onClick={handleFillHomeFromGps}
+                    className="text-[12px] font-semibold"
+                    style={{ color: 'var(--ios-blue)' }}
+                  >
+                    {actionBusy === 'gps_home'
+                      ? 'Mengambil GPS...'
+                      : 'Isi dari GPS Saat Ini'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={homeLabelInput}
+                    onChange={(e) => setHomeLabelInput(e.target.value)}
+                    placeholder="Label Rumah"
+                    className="rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-surface)] px-3 py-2 text-[14px] text-[var(--ios-label)] focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={homeLatInput}
+                    onChange={(e) => setHomeLatInput(e.target.value)}
+                    placeholder="Latitude"
+                    className="ios-tabular rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-surface)] px-3 py-2 text-[14px] text-[var(--ios-label)] focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={homeLonInput}
+                    onChange={(e) => setHomeLonInput(e.target.value)}
+                    placeholder="Longitude"
+                    className="ios-tabular rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-surface)] px-3 py-2 text-[14px] text-[var(--ios-label)] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  {hasHomeConfigured ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowHomeSetup(false)}
+                      className="rounded-[10px] border border-[var(--ios-separator)] bg-[var(--ios-surface)] px-3 py-1.5 text-[13px] text-[var(--ios-secondary)]"
+                    >
+                      Tutup
+                    </button>
+                  ) : null}
+                  <button
+                    type="submit"
+                    disabled={!configured || actionBusy !== null}
+                    className="rounded-[10px] px-4 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50"
+                    style={{ backgroundColor: 'var(--ios-green)' }}
+                  >
+                    Simpan &amp; Kunci Rumah
+                  </button>
+                </div>
+              </form>
+            ) : null}
+          </section>
         </div>
       ) : (
         <DailyHistoryTab
