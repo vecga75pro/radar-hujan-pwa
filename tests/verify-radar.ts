@@ -15,6 +15,7 @@ import type { PointWeatherObservation } from '../lib/types';
 import {
   analyzeRadarSnapshot,
   classifyRainBucket,
+  classifyWeatherStatus,
   computeEffectiveRainMm,
   detectRainSnapDrop,
 } from '../lib/weather-engine';
@@ -265,5 +266,72 @@ const snapDrop = detectRainSnapDrop({
 });
 assert.equal(snapDrop.detected, true);
 assert.ok(snapDrop.note?.includes('0.03 mm/jam'));
+
+// 10. Uji ambang keras gerimis (drizzle): weatherCode 51 tidak boleh mem-bypass effectiveRainMm < 0.15
+assert.equal(
+  classifyWeatherStatus(0.03, 51, 12),
+  'none',
+  'weatherCode 51 dengan 0.03 mm/jam harus menjadi none (trace/virga)'
+);
+assert.equal(
+  classifyWeatherStatus(0.14, 51, 12),
+  'none',
+  'weatherCode 51 dengan 0.14 mm/jam masih di bawah ambang 0.15 mm/jam'
+);
+assert.equal(
+  classifyWeatherStatus(0.15, 51, 12),
+  'drizzle',
+  'weatherCode 51 dengan 0.15 mm/jam baru boleh menjadi drizzle'
+);
+assert.equal(
+  classifyWeatherStatus(0.03, 53, 10),
+  'none',
+  'weatherCode 53 dengan 0.03 mm/jam harus tetap none'
+);
+
+const traceDrizzleSamples: PointWeatherObservation[] = points.map((p) => {
+  const isCenter = p.sector === 'CENTER';
+  return {
+    ...p,
+    tempC: 27,
+    humidityPct: 85,
+    precipitationMm: isCenter ? 0.03 : 0,
+    nextHourPrecipitationMm: 0,
+    weatherCode: isCenter ? 51 : 2,
+    windSpeedKmh: 8,
+    windDirectionDeg: 270,
+    windGustsKmh: 12,
+  };
+});
+
+const traceDrizzleResult = analyzeRadarSnapshot({
+  samples: traceDrizzleSamples,
+  previousSnapshot: null,
+  bmkgWarning: null,
+  locationLabel: 'Geluran Rumah',
+  now: baseDate,
+});
+assert.equal(traceDrizzleResult.status, 'none');
+assert.equal(traceDrizzleResult.isCenterRaining, false);
+assert.notEqual(traceDrizzleResult.originSector, 'CENTER', '0.03 mm/jam tidak boleh mengunci origin_sector ke CENTER_0');
+assert.equal(traceDrizzleResult.centerRainMm, 0.03, 'Nilai mentah 0.03 mm/jam harus tetap tersimpan untuk audit');
+assert.equal(traceDrizzleResult.samples[0].weatherCode, 51, 'weatherCode mentah harus tetap tersimpan');
+assert.equal(traceDrizzleResult.samples[0].rainBucket, 'none');
+
+const realDrizzleSamples: PointWeatherObservation[] = traceDrizzleSamples.map((s) =>
+  s.sector === 'CENTER' ? { ...s, precipitationMm: 0.15 } : s
+);
+const realDrizzleResult = analyzeRadarSnapshot({
+  samples: realDrizzleSamples,
+  previousSnapshot: null,
+  bmkgWarning: null,
+  locationLabel: 'Geluran Rumah',
+  now: baseDate,
+});
+assert.equal(realDrizzleResult.status, 'drizzle');
+assert.equal(realDrizzleResult.isCenterRaining, true);
+assert.equal(realDrizzleResult.originSector, 'CENTER');
+assert.equal(realDrizzleResult.originRingKey, 'CENTER_0');
+assert.equal(realDrizzleResult.samples[0].rainBucket, 'drizzle');
 
 console.log('ALL RADAR DETERMINISTIC TESTS PASSED!');

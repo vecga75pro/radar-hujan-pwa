@@ -190,14 +190,22 @@ export async function fetchOpenMeteoBatch(
 }
 
 /**
- * Klasifikasi deterministik status hujan berdasarkan curah hujan (mm/jam),
+ * Klasifikasi deterministik status hujan berdasarkan curah hujan efektif (mm/jam),
  * kode cuaca WMO, dan kecepatan gust angin.
+ *
+ * Batas minimum keras: `effectiveRainMm >= 0.15` mm/jam (selaras dengan legenda peta vektor).
+ * Kode gerimis/hujan (termasuk weatherCode 51/53/55) TIDAK boleh mem-bypass ambang ini;
+ * nilai trace/virga seperti 0.03 mm/jam diklasifikasikan sebagai 'none' (aman/berawan).
  */
 export function classifyWeatherStatus(
   rainMm: number,
   weatherCode: number,
   gustKmh: number
 ): WeatherStatus {
+  if (!Number.isFinite(rainMm) || rainMm < 0.15) {
+    return 'none';
+  }
+
   const isThunderCode = weatherCode === 95 || weatherCode === 96 || weatherCode === 99;
   if (isThunderCode && rainMm >= 0.4) {
     return 'storm';
@@ -214,10 +222,7 @@ export function classifyWeatherStatus(
   if (rainMm >= 1.0 || weatherCode === 61 || weatherCode === 63 || weatherCode === 80 || weatherCode === 81) {
     return 'light_rain';
   }
-  if (rainMm >= 0.15 || weatherCode === 51 || weatherCode === 53 || weatherCode === 55 || isThunderCode) {
-    return 'drizzle';
-  }
-  return 'none';
+  return 'drizzle';
 }
 
 /**
@@ -416,7 +421,7 @@ export function analyzeRadarSnapshot(params: {
     center.weatherCode,
     center.windGustsKmh
   );
-  const isCenterRaining = centerStatus !== 'none' || center.precipitationMm >= 0.15;
+  const isCenterRaining = centerEffectiveRain >= 0.15 && centerStatus !== 'none';
 
   // Guardrail snap-drop (bandingkan terhadap snapshot 1-2 jam terakhir)
   const historyForSnapDrop =
