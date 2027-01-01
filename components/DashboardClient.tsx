@@ -17,6 +17,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { formatSectorRingKey, SECTOR_LABELS_ID } from '@/lib/geo';
+import { dedupeHourlySnapshotsByHour } from '@/lib/snapshot-utils';
 import {
   DailySummary,
   HourlySnapshot,
@@ -80,6 +81,7 @@ export function DashboardClient() {
 
   const [activeTab, setActiveTab] = useState<'radar' | 'history'>('radar');
   const [historyScope, setHistoryScope] = useState<'active' | 'all'>('active');
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
   // Form Setup Lokasi Rumah (HANYA dipicu manual oleh pengguna)
   const [showHomeSetup, setShowHomeSetup] = useState<boolean>(false);
@@ -141,6 +143,11 @@ export function DashboardClient() {
   useEffect(() => {
     fetchDashboard();
 
+    // Segarkan indikator umur snapshot tiap 60 detik (0 API call, 0 token AI)
+    const timer = window.setInterval(() => {
+      setNowTickMs(Date.now());
+    }, 60_000);
+
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker
         .register('/sw.js')
@@ -150,6 +157,8 @@ export function DashboardClient() {
         })
         .catch(() => undefined);
     }
+
+    return () => window.clearInterval(timer);
   }, [fetchDashboard]);
 
   function requestBrowserGpsOnce(): Promise<GeolocationPosition> {
@@ -475,6 +484,12 @@ export function DashboardClient() {
     !bmkgMeta?.hasLocalMatch;
   const hasSnapDrop = Boolean(snapDropMeta?.detected && snapDropMeta.note);
 
+  const snapshotAgeMinutes = snap
+    ? Math.max(0, Math.floor((nowTickMs - new Date(snap.checked_at).getTime()) / 60_000))
+    : null;
+  const isSnapshotStale = snapshotAgeMinutes !== null && snapshotAgeMinutes > 75;
+  const recentAudit = dedupeHourlySnapshotsByHour(data?.recentSnapshots ?? [], 'desc');
+
   return (
     <main className="mx-auto max-w-xl px-4 pb-16 pt-6">
       {/* Header bergaya iOS Large Title */}
@@ -699,16 +714,49 @@ export function DashboardClient() {
                       <h2 className="mt-1 text-[22px] font-bold tracking-tight text-[var(--ios-label)]">
                         {STATUS_LABELS_ID[snap.status]}
                       </h2>
-                      <p className="ios-tabular text-[12px] text-[var(--ios-secondary)]">
-                        Diperbarui{' '}
-                        {new Date(snap.checked_at).toLocaleString('id-ID', {
-                          timeZone: 'Asia/Jakarta',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          day: '2-digit',
-                          month: 'short',
-                        })}{' '}
-                        WIB
+                      <p className="ios-tabular mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[var(--ios-secondary)]">
+                        <span>
+                          Diperbarui{' '}
+                          {new Date(snap.checked_at).toLocaleString('id-ID', {
+                            timeZone: 'Asia/Jakarta',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            day: '2-digit',
+                            month: 'short',
+                          })}{' '}
+                          WIB
+                        </span>
+                        {snapshotAgeMinutes !== null ? (
+                          <span
+                            className="ios-tabular rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                            style={
+                              isSnapshotStale
+                                ? {
+                                    color: 'var(--ios-orange)',
+                                    backgroundColor: 'var(--ios-tint-orange-bg)',
+                                  }
+                                : {
+                                    color: 'var(--ios-secondary)',
+                                    backgroundColor: 'var(--ios-elevated)',
+                                  }
+                            }
+                          >
+                            {snapshotAgeMinutes < 2
+                              ? 'Baru saja'
+                              : `${snapshotAgeMinutes} mnt lalu`}
+                          </span>
+                        ) : null}
+                        {recentAudit.conflictCount > 0 ? (
+                          <span
+                            className="ios-tabular rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                            style={{
+                              color: 'var(--ios-red)',
+                              backgroundColor: 'var(--ios-tint-red-bg)',
+                            }}
+                          >
+                            {recentAudit.conflictCount} selisih di jam sama
+                          </span>
+                        ) : null}
                       </p>
                     </div>
                   </div>

@@ -3,9 +3,47 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { SECTOR_LABELS_ID } from '@/lib/geo';
+import { dedupeHourlySnapshotsByHour } from '@/lib/snapshot-utils';
+import { getWibDateParts } from '@/lib/time-wib';
 import { DailySummary, HourlySnapshot } from '@/lib/types';
 import { STATUS_LABELS_ID } from '@/lib/weather-engine';
 import WeatherGlyph from './WeatherGlyph';
+
+function formatActualCheckedTimeWib(checkedAt: string): string {
+  const d = new Date(checkedAt);
+  if (Number.isNaN(d.getTime())) return '-';
+  return `${getWibDateParts(d).formattedClock} WIB`;
+}
+
+function renderSourceBadge(source?: HourlySnapshot['snapshot_source']) {
+  if (source === 'manual_check_now') {
+    return (
+      <span
+        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+        style={{
+          color: 'var(--ios-orange)',
+          backgroundColor: 'var(--ios-tint-orange-bg)',
+        }}
+      >
+        Manual
+      </span>
+    );
+  }
+  if (source === 'location_lock') {
+    return (
+      <span
+        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+        style={{
+          color: 'var(--ios-blue)',
+          backgroundColor: 'var(--ios-tint-blue-bg)',
+        }}
+      >
+        Kunci Lokasi
+      </span>
+    );
+  }
+  return null;
+}
 
 interface DailyHistoryTabProps {
   dailySummaries: DailySummary[];
@@ -59,6 +97,11 @@ export function DailyHistoryTab({
       setLoadingId(null);
     }
   }
+
+  const dedupedRecent = React.useMemo(
+    () => dedupeHourlySnapshotsByHour(recentSnapshots, 'desc'),
+    [recentSnapshots]
+  );
 
   return (
     <div className="space-y-4">
@@ -114,19 +157,22 @@ export function DailyHistoryTab({
       </section>
 
       {/* Siklus Per Jam Terakhir (Inset Grouped, hairline divider tanpa kotak bertumpuk) */}
-      {recentSnapshots.length > 0 ? (
+      {dedupedRecent.snapshots.length > 0 ? (
         <section className="ios-card overflow-hidden">
-          <div className="flex items-center justify-between gap-2 border-b ios-divider px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b ios-divider px-4 py-2.5">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ios-secondary)]">
               Siklus Per Jam Terakhir ({activeLocationLabel})
             </span>
             <span className="ios-tabular text-[11px] font-medium text-[var(--ios-secondary)]">
-              {recentSnapshots.length} snapshot
+              {dedupedRecent.snapshots.length} jam unik
+              {dedupedRecent.conflictCount > 0
+                ? ` · ${dedupedRecent.conflictCount} selisih`
+                : ''}
             </span>
           </div>
 
           <div className="max-h-80 divide-y ios-divider overflow-y-auto">
-            {recentSnapshots.slice(0, 12).map((snap) => (
+            {dedupedRecent.snapshots.slice(0, 12).map((snap) => (
               <div
                 key={snap.id}
                 className="flex items-start justify-between gap-3 px-4 py-3"
@@ -140,6 +186,21 @@ export function DailyHistoryTab({
                       <span className="ios-tabular text-[13px] font-semibold text-[var(--ios-label)]">
                         {snap.wib_date} · {String(snap.wib_hour).padStart(2, '0')}.00 WIB
                       </span>
+                      <span className="ios-tabular text-[11px] text-[var(--ios-secondary)]">
+                        (diambil {formatActualCheckedTimeWib(snap.checked_at)})
+                      </span>
+                      {renderSourceBadge(snap.snapshot_source)}
+                      {snap.same_hour_conflict ? (
+                        <span
+                          className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                          style={{
+                            color: 'var(--ios-red)',
+                            backgroundColor: 'var(--ios-tint-red-bg)',
+                          }}
+                        >
+                          Selisih {snap.same_hour_count}x
+                        </span>
+                      ) : null}
                       <span className="text-[12px] text-[var(--ios-secondary)]">
                         {STATUS_LABELS_ID[snap.status]}
                       </span>
@@ -283,6 +344,21 @@ export function DailyHistoryTab({
                                   <span className="ios-tabular font-semibold text-[var(--ios-label)]">
                                     {String(h.wib_hour).padStart(2, '0')}.00 WIB
                                   </span>
+                                  <span className="ios-tabular text-[11px] text-[var(--ios-secondary)]">
+                                    (diambil {formatActualCheckedTimeWib(h.checked_at)})
+                                  </span>
+                                  {renderSourceBadge(h.snapshot_source)}
+                                  {h.same_hour_conflict ? (
+                                    <span
+                                      className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                                      style={{
+                                        color: 'var(--ios-red)',
+                                        backgroundColor: 'var(--ios-tint-red-bg)',
+                                      }}
+                                    >
+                                      Selisih {h.same_hour_count}x
+                                    </span>
+                                  ) : null}
                                   <span className="text-[var(--ios-secondary)]">
                                     {STATUS_LABELS_ID[h.status]}
                                   </span>

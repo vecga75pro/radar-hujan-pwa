@@ -132,6 +132,7 @@ export async function POST(request: NextRequest) {
         const cycle = await executeLockedWeatherCycle({
           runMidnightMaintenance: false,
           sendPushNotification: false,
+          source: 'location_lock',
         });
         snapshot = cycle.snapshot ?? null;
       } catch (checkErr: unknown) {

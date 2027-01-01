@@ -21,6 +21,7 @@ export async function POST() {
     const outcome = await executeLockedWeatherCycle({
       runMidnightMaintenance: false,
       sendPushNotification: false,
+      source: 'manual_check_now',
     });
 
     if (outcome.skipped) {

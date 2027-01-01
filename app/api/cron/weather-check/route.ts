@@ -54,6 +54,7 @@ export async function GET(request: NextRequest) {
       runMidnightMaintenance: true,
       sendPushNotification: true,
       enableAiAdvice: false, // WAJIB false di jalur inti cron
+      source: 'cron',
     });
 
     return NextResponse.json({

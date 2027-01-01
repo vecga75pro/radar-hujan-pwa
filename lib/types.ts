@@ -67,6 +67,8 @@ export interface SnapDropAuditMetadata {
   note: string | null;
 }
 
+export type SnapshotSource = 'cron' | 'manual_check_now' | 'location_lock';
+
 export interface PointWeatherObservation extends SamplePoint {
   tempC: number;
   humidityPct: number;
@@ -81,6 +83,7 @@ export interface PointWeatherObservation extends SamplePoint {
   rainBucket?: RainIntensityBucket;
   bmkgMeta?: BmkgAuditMetadata;
   snapDropMeta?: SnapDropAuditMetadata;
+  snapshotSource?: SnapshotSource;
 }
 
 export interface RadarAnalysisResult {
@@ -152,6 +155,10 @@ export interface HourlySnapshot {
   summary_text: string;
   ai_advice: string | null;
   sector_samples: PointWeatherObservation[];
+  // Field turunan opsional untuk tampilan riwayat yang ringan (tidak mengubah skema SQL)
+  snapshot_source?: SnapshotSource;
+  same_hour_count?: number;
+  same_hour_conflict?: boolean;
 }
 
 export interface DailySummary {

@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { shouldCallAiAdvice } from '../lib/ai-advice';
 import {
   filterBmkgAlertsForLocation,
+  matchTargetAreas,
   NO_SPECIFIC_LOCAL_WARNING_TEXT,
 } from '../lib/bmkg';
+import { dedupeHourlySnapshotsByHour } from '../lib/snapshot-utils';
 import {
   buildTravelLocationKey,
   generateRadarSamplePoints,
@@ -230,10 +232,109 @@ const bmkgFiltered = filterBmkgAlertsForLocation({
 assert.equal(bmkgFiltered.meta.hasLocalMatch, true);
 assert.equal(bmkgFiltered.meta.acceptedCount, 1);
 assert.equal(bmkgFiltered.meta.rejectedCount, 2);
-assert.deepEqual(bmkgFiltered.meta.matchedAreas, ['KAB. SIDOARJO', 'KOTA SURABAYA']);
+assert.ok(bmkgFiltered.meta.matchedAreas.includes('KAB. SIDOARJO'));
+assert.ok(bmkgFiltered.meta.matchedAreas.includes('KOTA SURABAYA'));
+assert.ok(bmkgFiltered.meta.matchedAreas.includes('TAMAN'));
+assert.ok(bmkgFiltered.meta.matchedAreas.includes('WARU'));
+assert.ok(bmkgFiltered.meta.matchedAreas.includes('SEDATI'));
+assert.ok(bmkgFiltered.meta.matchedAreas.includes('WONOKROMO'));
 assert.ok(bmkgFiltered.warningText?.includes('KAB. SIDOARJO'));
 assert.ok(!bmkgFiltered.warningText?.includes('LAMONGAN'), 'Daftar kecamatan/kabupaten di luar 3 wilayah target tidak boleh ikut tampil');
 assert.equal(bmkgFiltered.meta.alerts.length, 3, 'Metadata mentah seluruh item wajib tersimpan untuk audit');
+
+// 8b. Uji batas kata whitelist kecamatan (TAMAN tidak cocok TAMANSARI, Gresik Selatan cocok DRIYOREJO/MENGANTI)
+assert.deepEqual(
+  matchTargetAreas('KAB. BANYUWANGI: Tamansari, Pertamanan'),
+  [],
+  'TAMAN tidak boleh salah cocok dengan TAMANSARI/PERTAMANAN'
+);
+const gresikSelatanAreas = matchTargetAreas(
+  'Jawa Timur: Driyorejo, Menganti, Kedamean, Wringinanom, Cerme, Benjeng, Balongpanggang.'
+);
+assert.equal(gresikSelatanAreas.length, 7, 'Seluruh 7 kecamatan Gresik Selatan harus cocok');
+
+const surabayaKecMatch = matchTargetAreas('Dukuh Pakis, Tenggilis Mejoyo, Lakarsantri.');
+assert.deepEqual(surabayaKecMatch, ['DUKUH PAKIS', 'LAKARSANTRI', 'TENGGILIS MEJOYO']);
+
+// 8c. Uji deduplikasi & deteksi konflik baris jam yang sama
+const dedupeResult = dedupeHourlySnapshotsByHour([
+  {
+    id: 'cron-15',
+    checked_at: '2027-01-01T08:00:00.000Z',
+    wib_date: '2027-01-01',
+    wib_hour: 15,
+    location_key: 'home',
+    location_label: 'Rumah',
+    lat: -7.365,
+    lon: 112.71,
+    status: 'none',
+    eta_window: null,
+    wind_kmh: 5,
+    wind_deg: 270,
+    gust_kmh: 10,
+    temp_c: 29,
+    humidity_pct: 75,
+    center_rain_mm: 0,
+    max_sector_rain_mm: 0,
+    origin_sector: null,
+    origin_dist_km: 0,
+    cloud_trend: 'stable',
+    bmkg_warning: null,
+    summary_text: 'Aman',
+    ai_advice: null,
+    sector_samples: [],
+  },
+  {
+    id: 'manual-15',
+    checked_at: '2027-01-01T08:22:00.000Z',
+    wib_date: '2027-01-01',
+    wib_hour: 15,
+    location_key: 'home',
+    location_label: 'Rumah',
+    lat: -7.365,
+    lon: 112.71,
+    status: 'light_rain',
+    eta_window: null,
+    wind_kmh: 12,
+    wind_deg: 270,
+    gust_kmh: 20,
+    temp_c: 27,
+    humidity_pct: 88,
+    center_rain_mm: 2.1,
+    max_sector_rain_mm: 2.1,
+    origin_sector: 'CENTER',
+    origin_dist_km: 0,
+    cloud_trend: 'growing',
+    bmkg_warning: null,
+    summary_text: 'Hujan ringan',
+    ai_advice: null,
+    sector_samples: [
+      {
+        id: 'CENTER_0',
+        sector: 'CENTER',
+        distanceKm: 0,
+        bearingDeg: 0,
+        lat: -7.365,
+        lon: 112.71,
+        tempC: 27,
+        humidityPct: 88,
+        precipitationMm: 2.1,
+        nextHourPrecipitationMm: 1,
+        weatherCode: 61,
+        windSpeedKmh: 12,
+        windDirectionDeg: 270,
+        windGustsKmh: 20,
+        snapshotSource: 'manual_check_now',
+      },
+    ],
+  },
+]);
+assert.equal(dedupeResult.snapshots.length, 1, 'Dua snapshot pada jam yang sama harus dideduplikasi jadi 1 baris utama');
+assert.equal(dedupeResult.snapshots[0].id, 'manual-15', 'Baris terbaru harus menjadi baris utama');
+assert.equal(dedupeResult.snapshots[0].snapshot_source, 'manual_check_now');
+assert.equal(dedupeResult.snapshots[0].same_hour_count, 2);
+assert.equal(dedupeResult.snapshots[0].same_hour_conflict, true);
+assert.equal(dedupeResult.conflictCount, 1);
 
 const bmkgEmpty = filterBmkgAlertsForLocation({
   lat: centerLat,

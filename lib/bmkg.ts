@@ -37,6 +37,72 @@ const INDONESIA_REGIONS: ProvinceBbox[] = [
 ];
 
 export const HOME_TARGET_AREAS = ['SIDOARJO', 'SURABAYA', 'GRESIK'] as const;
+
+export const SIDOARJO_KECAMATAN_WHITELIST = [
+  'BALONGBENDO',
+  'BUDURAN',
+  'CANDI',
+  'GEDANGAN',
+  'JABON',
+  'KREMBUNG',
+  'KRIAN',
+  'PORONG',
+  'PRAMBON',
+  'SEDATI',
+  'SIDOARJO',
+  'SUKODONO',
+  'TAMAN',
+  'TANGGULANGIN',
+  'TARIK',
+  'TULANGAN',
+  'WARU',
+  'WONOAYU',
+] as const;
+
+export const SURABAYA_KECAMATAN_WHITELIST = [
+  'ASEMROWO',
+  'BENOWO',
+  'BUBUTAN',
+  'BULAK',
+  'DUKUH PAKIS',
+  'GAYUNGAN',
+  'GENTENG',
+  'GUBENG',
+  'GUNUNG ANYAR',
+  'JAMBANGAN',
+  'KARANG PILANG',
+  'KENJERAN',
+  'KREMBANGAN',
+  'LAKARSANTRI',
+  'MULYOREJO',
+  'PABEAN CANTIAN',
+  'PAKAL',
+  'RUNGKUT',
+  'SAMBIKEREP',
+  'SAWAHAN',
+  'SEMAMPIR',
+  'SIMOKERTO',
+  'SUKOLILO',
+  'SUKOMANUNGGAL',
+  'TAMBAKSARI',
+  'TANDES',
+  'TEGALSARI',
+  'TENGGILIS MEJOYO',
+  'WIYUNG',
+  'WONOCOLO',
+  'WONOKROMO',
+] as const;
+
+export const GRESIK_SELATAN_KECAMATAN_WHITELIST = [
+  'DRIYOREJO',
+  'KEDAMEAN',
+  'MENGANTI',
+  'WRINGINANOM',
+  'CERME',
+  'BENJENG',
+  'BALONGPANGGANG',
+] as const;
+
 export const NO_SPECIFIC_LOCAL_WARNING_TEXT =
   'Tidak ada peringatan spesifik Sidoarjo/Surabaya/Gresik';
 
@@ -92,6 +158,29 @@ function stripXmlEntities(input: string): string {
     .trim();
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Normalisasi teks wilayah untuk pencocokan batas kata/frasa yang aman dari salah cocok substring.
+ * Contoh: "KAB. SIDOARJO: Taman, Waru." -> "KAB SIDOARJO TAMAN WARU"
+ */
+export function normalizeAreaText(input: string): string {
+  return input
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasPhraseBoundaryMatch(normalizedText: string, phrase: string): boolean {
+  const normPhrase = normalizeAreaText(phrase);
+  if (!normPhrase) return false;
+  const regex = new RegExp(`(?:^|\\s)${escapeRegExp(normPhrase)}(?:\\s|$)`);
+  return regex.test(normalizedText);
+}
+
 export function detectRegionKeywords(lat: number, lon: number): string[] {
   const matched = INDONESIA_REGIONS.filter(
     (r) => lat >= r.minLat && lat <= r.maxLat && lon >= r.minLon && lon <= r.maxLon
@@ -129,27 +218,54 @@ export function hasNonWibTimezone(text: string): boolean {
 }
 
 /**
- * Mencocokkan target wilayah secara case-insensitive dengan pencocokan substring aman,
- * sehingga format seperti "KAB. SIDOARJO", "KABUPATEN SIDOARJO", "KOTA SURABAYA", "KAB. GRESIK" cocok.
+ * Mencocokkan target wilayah (Kab/Kota + whitelist kecamatan Sidoarjo, Surabaya, Gresik Selatan)
+ * menggunakan normalisasi teks dan pencocokan batas kata/frasa sehingga aman dari salah cocok substring
+ * (misal "TAMAN" tidak cocok dengan "TAMANSARI").
  */
 export function matchTargetAreas(
   text: string,
   targets: readonly string[] = HOME_TARGET_AREAS
 ): string[] {
-  const upper = text.toUpperCase();
+  const normalized = normalizeAreaText(text);
   const found: string[] = [];
+  const seen = new Set<string>();
 
+  const pushUnique = (label: string) => {
+    if (!seen.has(label)) {
+      seen.add(label);
+      found.push(label);
+    }
+  };
+
+  // 1. Level Kota / Kabupaten
   for (const target of targets) {
-    const t = target.toUpperCase();
-    if (!upper.includes(t)) continue;
+    const t = normalizeAreaText(target);
+    if (!hasPhraseBoundaryMatch(normalized, t)) continue;
 
-    // Ambil format label yang lebih deskriptif bila tersedia di teks
-    if (upper.includes(`KOTA ${t}`)) {
-      found.push(`KOTA ${t}`);
-    } else if (upper.includes(`KAB. ${t}`) || upper.includes(`KABUPATEN ${t}`)) {
-      found.push(`KAB. ${t}`);
+    if (hasPhraseBoundaryMatch(normalized, `KOTA ${t}`)) {
+      pushUnique(`KOTA ${t}`);
+    } else if (
+      hasPhraseBoundaryMatch(normalized, `KAB ${t}`) ||
+      hasPhraseBoundaryMatch(normalized, `KABUPATEN ${t}`)
+    ) {
+      pushUnique(`KAB. ${t}`);
     } else {
-      found.push(t);
+      pushUnique(t);
+    }
+  }
+
+  // 2. Whitelist kecamatan Sidoarjo, Surabaya, dan Gresik Selatan
+  const kecamatanGroups: ReadonlyArray<readonly string[]> = [
+    SIDOARJO_KECAMATAN_WHITELIST,
+    SURABAYA_KECAMATAN_WHITELIST,
+    GRESIK_SELATAN_KECAMATAN_WHITELIST,
+  ];
+
+  for (const group of kecamatanGroups) {
+    for (const kec of group) {
+      if (hasPhraseBoundaryMatch(normalized, kec)) {
+        pushUnique(kec);
+      }
     }
   }
 
@@ -171,7 +287,6 @@ function isJawaTimurAlert(title: string, desc: string): boolean {
     titleLower.includes(prov)
   );
 
-  // Jika judul eksplisit menyebut provinsi lain (dan bukan Jawa Timur), tolak
   if (titleMentionsOtherProvince && !titleLower.includes('jawa timur') && !/\bjatim\b/i.test(titleLower)) {
     return false;
   }
@@ -180,8 +295,8 @@ function isJawaTimurAlert(title: string, desc: string): boolean {
 }
 
 /**
- * Menyusun ringkasan peringatan yang ringkas HANYA untuk wilayah yang cocok,
- * tanpa daftar panjang kecamatan di luar Sidoarjo/Surabaya/Gresik.
+ * Menyusun ringkasan peringatan yang ringkas HANYA untuk wilayah & kecamatan yang cocok,
+ * tanpa daftar panjang kecamatan di luar Sidoarjo/Surabaya/Gresik Selatan.
  */
 function buildConciseLocalSummary(
   title: string,
@@ -221,13 +336,7 @@ export function parseBmkgRssItems(xml: string): ParsedBmkgItem[] {
 }
 
 /**
- * Filter keras sumber & wilayah feed BMKG (murni & deterministik, mudah di-unit-test).
- * - Di area rumah (Geluran / Sidoarjo / Surabaya / Gresik):
- *   1. Buang alert dengan zona waktu selain WIB (WITA / WIT).
- *   2. Buang alert yang bukan Provinsi Jawa Timur.
- *   3. Wajib mengandung SIDOARJO, SURABAYA, atau GRESIK (substring case-insensitive).
- *   4. Simpan seluruh metadata mentah di `alerts` agar jejak historis tetap utuh.
- *   5. Jika setelah difilter kosong, kembalikan pesan baku tanpa fallback ke provinsi lain.
+ * Filter keras sumber & wilayah feed BMKG (murni & deterministik).
  */
 export function filterBmkgAlertsForLocation(params: {
   items: ParsedBmkgItem[];
@@ -349,8 +458,8 @@ export function filterBmkgAlertsForLocation(params: {
       ? acceptedSummaries.slice(0, 2).join(' | ')
       : NO_SPECIFIC_LOCAL_WARNING_TEXT;
     const regionalNote = hasLocalMatch
-      ? 'Cakupan difilter khusus Sidoarjo, Surabaya, dan Gresik (Jawa Timur, WIB).'
-      : `Cakupan regional: ${rejectedCount} alert BMKG lain disaring karena di luar Sidoarjo/Surabaya/Gresik, luar Jawa Timur, atau zona waktu non-WIB.`;
+      ? 'Cakupan difilter khusus Sidoarjo, Surabaya, dan Gresik Selatan (Jawa Timur, WIB).'
+      : `Cakupan regional: ${rejectedCount} alert BMKG lain disaring karena di luar Sidoarjo/Surabaya/Gresik Selatan, luar Jawa Timur, atau zona waktu non-WIB.`;
 
     return {
       warningText: hasLocalMatch ? displayMessage : null,
