@@ -7,7 +7,7 @@ import {
 } from '../lib/bmkg';
 import {
   buildPreviousCronComparisonText,
-  dedupeHourlySnapshotsByHour,
+  groupHourlySnapshotsByHour,
 } from '../lib/snapshot-utils';
 import {
   buildTravelLocationKey,
@@ -259,90 +259,89 @@ assert.equal(gresikSelatanAreas.length, 7, 'Seluruh 7 kecamatan Gresik Selatan h
 const surabayaKecMatch = matchTargetAreas('Dukuh Pakis, Tenggilis Mejoyo, Lakarsantri.');
 assert.deepEqual(surabayaKecMatch, ['DUKUH PAKIS', 'LAKARSANTRI', 'TENGGILIS MEJOYO']);
 
-// 8c. Uji deduplikasi & deteksi konflik baris jam yang sama
-const dedupeResult = dedupeHourlySnapshotsByHour([
+// 8c. Uji pengelompokan jam tanpa membuang manual_check_now (terbaru -> terlama)
+const baseSnap = {
+  location_key: 'home',
+  location_label: 'Rumah',
+  lat: -7.365,
+  lon: 112.71,
+  eta_window: null,
+  wind_kmh: 10,
+  wind_deg: 270,
+  gust_kmh: 18,
+  temp_c: 27,
+  humidity_pct: 86,
+  max_sector_rain_mm: 0,
+  origin_sector: null,
+  origin_dist_km: 0,
+  cloud_trend: 'stable' as const,
+  bmkg_warning: null,
+  summary_text: 'Test',
+  ai_advice: null,
+};
+
+const grouped = groupHourlySnapshotsByHour([
   {
+    ...baseSnap,
+    id: 'cron-14',
+    checked_at: '2027-01-01T07:00:00.000Z',
+    wib_date: '2027-01-01',
+    wib_hour: 14,
+    status: 'light_rain',
+    center_rain_mm: 2.78,
+    sector_samples: [],
+    snapshot_source: 'cron',
+  },
+  {
+    ...baseSnap,
     id: 'cron-15',
     checked_at: '2027-01-01T08:00:00.000Z',
     wib_date: '2027-01-01',
     wib_hour: 15,
-    location_key: 'home',
-    location_label: 'Rumah',
-    lat: -7.365,
-    lon: 112.71,
-    status: 'none',
-    eta_window: null,
-    wind_kmh: 5,
-    wind_deg: 270,
-    gust_kmh: 10,
-    temp_c: 29,
-    humidity_pct: 75,
-    center_rain_mm: 0,
-    max_sector_rain_mm: 0,
-    origin_sector: null,
-    origin_dist_km: 0,
-    cloud_trend: 'stable',
-    bmkg_warning: null,
-    summary_text: 'Aman',
-    ai_advice: null,
+    status: 'drizzle',
+    center_rain_mm: 0.43,
     sector_samples: [],
+    snapshot_source: 'cron',
   },
   {
-    id: 'manual-15',
-    checked_at: '2027-01-01T08:22:00.000Z',
+    ...baseSnap,
+    id: 'manual-15-28',
+    checked_at: '2027-01-01T08:28:00.000Z',
     wib_date: '2027-01-01',
     wib_hour: 15,
-    location_key: 'home',
-    location_label: 'Rumah',
-    lat: -7.365,
-    lon: 112.71,
-    status: 'light_rain',
-    eta_window: null,
-    wind_kmh: 12,
-    wind_deg: 270,
-    gust_kmh: 20,
-    temp_c: 27,
-    humidity_pct: 88,
-    center_rain_mm: 2.1,
-    max_sector_rain_mm: 2.1,
-    origin_sector: 'CENTER',
-    origin_dist_km: 0,
-    cloud_trend: 'growing',
-    bmkg_warning: null,
-    summary_text: 'Hujan ringan',
-    ai_advice: null,
-    sector_samples: [
-      {
-        id: 'CENTER_0',
-        sector: 'CENTER',
-        distanceKm: 0,
-        bearingDeg: 0,
-        lat: -7.365,
-        lon: 112.71,
-        tempC: 27,
-        humidityPct: 88,
-        precipitationMm: 2.1,
-        nextHourPrecipitationMm: 1,
-        weatherCode: 61,
-        windSpeedKmh: 12,
-        windDirectionDeg: 270,
-        windGustsKmh: 20,
-        snapshotSource: 'manual_check_now',
-      },
-    ],
+    status: 'drizzle',
+    center_rain_mm: 0.35,
+    sector_samples: [],
+    snapshot_source: 'manual_check_now',
+  },
+  {
+    ...baseSnap,
+    id: 'manual-15-47',
+    checked_at: '2027-01-01T08:47:00.000Z',
+    wib_date: '2027-01-01',
+    wib_hour: 15,
+    status: 'none',
+    center_rain_mm: 0.05,
+    sector_samples: [],
+    snapshot_source: 'manual_check_now',
   },
 ]);
-assert.equal(dedupeResult.snapshots.length, 1, 'Dua snapshot pada jam yang sama harus dideduplikasi jadi 1 baris utama');
-assert.equal(dedupeResult.snapshots[0].id, 'cron-15', 'Snapshot cron resmi harus diprioritaskan daripada manual_check_now');
-assert.equal(dedupeResult.snapshots[0].snapshot_source, 'cron');
-assert.equal(dedupeResult.snapshots[0].same_hour_count, 2);
-assert.equal(dedupeResult.snapshots[0].same_hour_conflict, false);
-assert.equal(dedupeResult.conflictCount, 0);
-assert.ok(dedupeResult.snapshots[0].manual_note?.includes('15.22 WIB'));
+
+assert.equal(grouped.length, 2, 'Harus terbentuk 2 grup jam (15.00 dan 14.00)');
+assert.equal(grouped[0].wib_hour, 15, 'Grup terbaru (15.00 WIB) harus di atas');
+assert.equal(grouped[1].wib_hour, 14);
+assert.equal(grouped[0].items.length, 3, 'Seluruh snapshot di jam 15.00 wajib dipertahankan');
+assert.deepEqual(
+  grouped[0].items.map((i) => i.id),
+  ['manual-15-47', 'manual-15-28', 'cron-15'],
+  'Item di dalam grup harus urut checked_at terbaru -> terlama'
+);
+assert.ok(grouped[0].summaryLine.includes('3 catatan'));
+assert.ok(grouped[0].summaryLine.includes('turun dari 2.78 mm (14.00 WIB)'));
 
 const comparisonLine = buildPreviousCronComparisonText([
-  { ...dedupeResult.snapshots[0], wib_hour: 15, center_rain_mm: 0.43, snapshot_source: 'cron' },
-  { ...dedupeResult.snapshots[0], id: 'cron-14', wib_hour: 14, center_rain_mm: 2.78, snapshot_source: 'cron' },
+  { ...grouped[0].items[2] },
+  { ...grouped[1].items[0] },
 ]);
 assert.equal(
   comparisonLine,

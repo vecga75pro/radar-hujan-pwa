@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dedupeHourlySnapshotsByHour, extractSnapshotSource } from '@/lib/snapshot-utils';
+import { extractSnapshotSource, groupHourlySnapshotsByHour } from '@/lib/snapshot-utils';
 import { getSupabaseAdmin, isSupabaseConfigured } from '@/lib/supabase';
 import { HourlySnapshot } from '@/lib/types';
+import { STATUS_LABELS_ID } from '@/lib/weather-engine';
 
 export const dynamic = 'force-dynamic';
 
 /**
- * Mengambil rincian `hourly_snapshots` pada tanggal (`wib_date`) dan `location_key` tertentu
- * saat pengguna meng-expand kartu pada tab Riwayat Harian.
- * Deduplikasi baris jam yang sama dilakukan di server tanpa menghapus data mentah Supabase.
+ * Mengambil SELURUH `hourly_snapshots` (cron, manual_check_now, location_lock)
+ * pada tanggal (`wib_date`) dan `location_key` tertentu tanpa membuang data manual.
+ * Grup jam diurutkan terbaru -> terlama, item di dalam grup diurutkan checked_at terbaru -> terlama.
  */
 export async function GET(request: NextRequest) {
   if (!isSupabaseConfigured()) {
-    return NextResponse.json({ snapshots: [], conflictCount: 0 });
+    return NextResponse.json({ snapshots: [], groups: [] });
   }
 
   const date = request.nextUrl.searchParams.get('date');
@@ -34,25 +35,25 @@ export async function GET(request: NextRequest) {
       )
       .eq('wib_date', date)
       .eq('location_key', locationKey)
-      .order('checked_at', { ascending: true });
+      .order('checked_at', { ascending: false });
 
     if (error) {
       throw new Error(error.message);
     }
 
     const rawRows = (data ?? []) as HourlySnapshot[];
-    const { snapshots, conflictCount } = dedupeHourlySnapshotsByHour(rawRows, 'asc');
-
-    // Pangkas sector_samples agar respons tetap ringan sambil tetap mengirim snapshot_source
-    const lightweight = snapshots.map(({ sector_samples, ...rest }) => ({
+    const lightweight = rawRows.map(({ sector_samples, ...rest }) => ({
       ...rest,
+      sector_samples: [],
       snapshot_source: extractSnapshotSource({
         sector_samples,
         snapshot_source: rest.snapshot_source,
       }),
     }));
 
-    return NextResponse.json({ snapshots: lightweight, conflictCount });
+    const groups = groupHourlySnapshotsByHour(lightweight, STATUS_LABELS_ID);
+
+    return NextResponse.json({ snapshots: lightweight, groups });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Gagal memuat detail per jam';
     return NextResponse.json({ error: message }, { status: 500 });

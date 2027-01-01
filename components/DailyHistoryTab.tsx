@@ -1,21 +1,23 @@
 'use client';
 
-import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
+import React, { useMemo } from 'react';
 import { SECTOR_LABELS_ID } from '@/lib/geo';
 import {
   buildPreviousCronComparisonText,
-  dedupeHourlySnapshotsByHour,
+  formatActualClockWib,
+  groupHourlySnapshotsByHour,
 } from '@/lib/snapshot-utils';
-import { getWibDateParts } from '@/lib/time-wib';
 import { DailySummary, HourlySnapshot } from '@/lib/types';
 import { STATUS_LABELS_ID } from '@/lib/weather-engine';
 import WeatherGlyph from './WeatherGlyph';
 
-function formatActualCheckedTimeWib(checkedAt: string): string {
-  const d = new Date(checkedAt);
-  if (Number.isNaN(d.getTime())) return '-';
-  return `${getWibDateParts(d).formattedClock} WIB`;
+interface DailyHistoryTabProps {
+  dailySummaries: DailySummary[];
+  recentSnapshots: HourlySnapshot[];
+  activeLocationKey: string;
+  activeLocationLabel: string;
+  historyScope: 'active' | 'all';
+  onChangeScope: (scope: 'active' | 'all') => void;
 }
 
 function renderSourceBadge(source?: HourlySnapshot['snapshot_source']) {
@@ -45,16 +47,17 @@ function renderSourceBadge(source?: HourlySnapshot['snapshot_source']) {
       </span>
     );
   }
-  return null;
-}
-
-interface DailyHistoryTabProps {
-  dailySummaries: DailySummary[];
-  recentSnapshots: HourlySnapshot[];
-  activeLocationKey: string;
-  activeLocationLabel: string;
-  historyScope: 'active' | 'all';
-  onChangeScope: (scope: 'active' | 'all') => void;
+  return (
+    <span
+      className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+      style={{
+        color: 'var(--ios-green)',
+        backgroundColor: 'var(--ios-tint-green-bg)',
+      }}
+    >
+      Cron
+    </span>
+  );
 }
 
 export function DailyHistoryTab({
@@ -65,49 +68,14 @@ export function DailyHistoryTab({
   historyScope,
   onChangeScope,
 }: DailyHistoryTabProps) {
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [hourlyMap, setHourlyMap] = useState<Record<string, HourlySnapshot[]>>({});
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-
-  async function handleToggleExpand(row: DailySummary) {
-    if (expandedId === row.id) {
-      setExpandedId(null);
-      return;
-    }
-
-    setExpandedId(row.id);
-    const cacheKey = `${row.summary_date}__${row.location_key}`;
-    if (hourlyMap[cacheKey]) {
-      return;
-    }
-
-    setLoadingId(row.id);
-    try {
-      const res = await fetch(
-        `/api/history/hourly?date=${encodeURIComponent(row.summary_date)}&location_key=${encodeURIComponent(row.location_key)}`
-      );
-      const json = (await res.json()) as { snapshots?: HourlySnapshot[] };
-      setHourlyMap((prev) => ({
-        ...prev,
-        [cacheKey]: json.snapshots ?? [],
-      }));
-    } catch {
-      setHourlyMap((prev) => ({
-        ...prev,
-        [cacheKey]: [],
-      }));
-    } finally {
-      setLoadingId(null);
-    }
-  }
-
-  const dedupedRecent = React.useMemo(
-    () => dedupeHourlySnapshotsByHour(recentSnapshots, 'desc'),
+  const hourGroups = useMemo(
+    () => groupHourlySnapshotsByHour(recentSnapshots, STATUS_LABELS_ID),
     [recentSnapshots]
   );
-  const comparisonText = React.useMemo(
-    () => buildPreviousCronComparisonText(dedupedRecent.snapshots),
-    [dedupedRecent.snapshots]
+
+  const comparisonText = useMemo(
+    () => buildPreviousCronComparisonText(recentSnapshots),
+    [recentSnapshots]
   );
 
   return (
@@ -119,7 +87,7 @@ export function DailyHistoryTab({
             Riwayat Harian Permanen
           </h2>
           <p className="mt-0.5 text-[12px] text-[var(--ios-secondary)]">
-            Direkap otomatis setiap jam 00.00 WIB. Ketuk baris tanggal untuk rincian per jam.
+            Seluruh catatan otomatis (Cron), cek manual, dan kunci lokasi ditampilkan berurutan dari terbaru ke terlama.
           </p>
 
           {/* Segmented Control iOS */}
@@ -163,86 +131,89 @@ export function DailyHistoryTab({
         </div>
       </section>
 
-      {/* Siklus Per Jam Terakhir (Inset Grouped, hairline divider tanpa kotak bertumpuk) */}
-      {dedupedRecent.snapshots.length > 0 ? (
-        <section className="ios-card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b ios-divider px-4 py-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ios-secondary)]">
-              Siklus Per Jam Terakhir ({activeLocationLabel})
-            </span>
-            <span className="ios-tabular text-[11px] font-medium text-[var(--ios-secondary)]">
-              {dedupedRecent.snapshots.length} jam unik
-            </span>
-          </div>
-
+      {/* Kesimpulan Umum & Grup Jam Berurutan (tanpa accordion / tanpa tombol expand) */}
+      {hourGroups.length > 0 ? (
+        <div className="space-y-3">
           {comparisonText ? (
-            <div className="border-b ios-divider bg-[var(--ios-elevated)] px-4 py-2">
-              <p className="ios-tabular text-[12px] font-medium text-[var(--ios-label)]">
+            <section className="ios-card px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ios-secondary)]">
+                Ringkasan Tren Terakhir
+              </p>
+              <p className="ios-tabular mt-0.5 text-[13px] font-medium text-[var(--ios-label)]">
                 {comparisonText}
               </p>
-            </div>
+            </section>
           ) : null}
 
-          <div className="max-h-80 divide-y ios-divider overflow-y-auto">
-            {dedupedRecent.snapshots.slice(0, 12).map((snap) => (
-              <div
-                key={snap.id}
-                className="flex items-start justify-between gap-3 px-4 py-3"
-              >
-                <div className="flex min-w-0 items-start gap-3">
-                  <div className="pt-0.5">
-                    <WeatherGlyph status={snap.status} size={26} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="ios-tabular text-[13px] font-semibold text-[var(--ios-label)]">
-                        {snap.wib_date} · {String(snap.wib_hour).padStart(2, '0')}.00 WIB
-                      </span>
-                      <span className="ios-tabular text-[11px] text-[var(--ios-secondary)]">
-                        (diambil {formatActualCheckedTimeWib(snap.checked_at)})
-                      </span>
-                      {renderSourceBadge(snap.snapshot_source)}
-                      <span className="text-[12px] text-[var(--ios-secondary)]">
-                        {STATUS_LABELS_ID[snap.status]}
-                      </span>
-                      {snap.eta_window ? (
-                        <span
-                          className="ios-tabular rounded-full px-2 py-0.5 text-[11px] font-medium"
-                          style={{
-                            color: 'var(--ios-blue)',
-                            backgroundColor: 'var(--ios-tint-blue-bg)',
-                          }}
-                        >
-                          ETA {snap.eta_window}
-                        </span>
-                      ) : null}
-                    </div>
-                    <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ios-secondary)]">
-                      {snap.summary_text}
-                    </p>
-                    {snap.manual_note ? (
-                      <p className="ios-tabular mt-0.5 text-[11px] text-[var(--ios-tertiary)]">
-                        {snap.manual_note}
-                      </p>
-                    ) : null}
-                  </div>
+          {hourGroups.map((group) => (
+            <section key={group.key} className="ios-card overflow-hidden">
+              {/* Header & Kesimpulan Periode Jam */}
+              <div className="border-b ios-divider bg-[var(--ios-elevated)] px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="ios-tabular text-[13px] font-semibold text-[var(--ios-label)]">
+                    {group.wib_date} · {String(group.wib_hour).padStart(2, '0')}.00 WIB
+                  </span>
                 </div>
-
-                <div className="ios-tabular shrink-0 text-right text-[12px]">
-                  <div className="font-medium text-[var(--ios-label)]">
-                    {snap.center_rain_mm} mm
-                  </div>
-                  <div className="text-[var(--ios-secondary)]">
-                    {snap.wind_kmh} km/j
-                  </div>
-                </div>
+                <p className="ios-tabular mt-0.5 text-[12px] text-[var(--ios-secondary)]">
+                  {group.summaryLine}
+                </p>
               </div>
-            ))}
-          </div>
-        </section>
+
+              {/* Seluruh item snapshot di dalam jam tersebut (terbaru -> terlama) */}
+              <div className="divide-y ios-divider">
+                {group.items.map((snap) => (
+                  <div
+                    key={snap.id}
+                    className="flex items-start justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div className="pt-0.5">
+                        <WeatherGlyph status={snap.status} size={24} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          {renderSourceBadge(snap.snapshot_source)}
+                          <span className="ios-tabular text-[13px] font-semibold text-[var(--ios-label)]">
+                            {formatActualClockWib(snap.checked_at)}
+                          </span>
+                          <span className="text-[12px] text-[var(--ios-secondary)]">
+                            {STATUS_LABELS_ID[snap.status]}
+                          </span>
+                          {snap.eta_window ? (
+                            <span
+                              className="ios-tabular rounded-full px-2 py-0.5 text-[10px] font-medium"
+                              style={{
+                                color: 'var(--ios-blue)',
+                                backgroundColor: 'var(--ios-tint-blue-bg)',
+                              }}
+                            >
+                              ETA {snap.eta_window}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ios-secondary)]">
+                          {snap.summary_text}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="ios-tabular shrink-0 text-right text-[12px]">
+                      <div className="font-medium text-[var(--ios-label)]">
+                        {Number(snap.center_rain_mm ?? 0).toFixed(2)} mm
+                      </div>
+                      <div className="text-[var(--ios-secondary)]">
+                        {snap.wind_kmh} km/j
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       ) : null}
 
-      {/* Daftar daily_summary */}
+      {/* Daftar daily_summary (Rekap Permanen Harian) */}
       {dailySummaries.length === 0 ? (
         <section className="ios-card px-4 py-8 text-center">
           <p className="text-[14px] font-semibold text-[var(--ios-label)]">
@@ -254,146 +225,54 @@ export function DailyHistoryTab({
         </section>
       ) : (
         <section className="ios-card divide-y ios-divider overflow-hidden">
+          <div className="border-b ios-divider px-4 py-2.5">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ios-secondary)]">
+              Rekap Harian Permanen
+            </span>
+          </div>
           {dailySummaries.map((day) => {
-            const isExpanded = expandedId === day.id;
             const isHome = day.location_key === 'home';
-            const cacheKey = `${day.summary_date}__${day.location_key}`;
-            const hourlyRows = hourlyMap[cacheKey] ?? [];
-
             return (
-              <div key={day.id}>
-                <button
-                  type="button"
-                  onClick={() => handleToggleExpand(day)}
-                  className="flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition active:opacity-70"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div className="pt-0.5">
-                      <WeatherGlyph status={day.max_status} size={30} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="ios-tabular text-[14px] font-semibold text-[var(--ios-label)]">
-                          {day.summary_date}
-                        </span>
-                        <span
-                          className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                          style={
-                            isHome
-                              ? {
-                                  color: 'var(--ios-green)',
-                                  backgroundColor: 'var(--ios-tint-green-bg)',
-                                }
-                              : {
-                                  color: 'var(--ios-orange)',
-                                  backgroundColor: 'var(--ios-tint-orange-bg)',
-                                }
-                          }
-                        >
-                          {day.location_label}
-                        </span>
-                      </div>
-
-                      <p className="mt-1 text-[12px] leading-relaxed text-[var(--ios-label)]">
-                        {day.summary_note}
-                      </p>
-
-                      <p className="ios-tabular mt-1 text-[11px] text-[var(--ios-secondary)]">
-                        Total {day.total_rain_mm} mm (maks {day.max_rain_mm} mm) ·{' '}
-                        {day.rain_hours_count} jam hujan · Angin maks {day.max_wind_kmh} km/j
-                        {day.dominant_origin_sector
-                          ? ` · Arah ${SECTOR_LABELS_ID[day.dominant_origin_sector]}`
-                          : ''}
-                      </p>
-                    </div>
+              <div
+                key={day.id}
+                className="flex items-start gap-3 px-4 py-3.5"
+              >
+                <div className="pt-0.5">
+                  <WeatherGlyph status={day.max_status} size={28} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="ios-tabular text-[14px] font-semibold text-[var(--ios-label)]">
+                      {day.summary_date}
+                    </span>
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                      style={
+                        isHome
+                          ? {
+                              color: 'var(--ios-green)',
+                              backgroundColor: 'var(--ios-tint-green-bg)',
+                            }
+                          : {
+                              color: 'var(--ios-orange)',
+                              backgroundColor: 'var(--ios-tint-orange-bg)',
+                            }
+                      }
+                    >
+                      {day.location_label}
+                    </span>
                   </div>
-
-                  <div className="shrink-0 pt-1 text-[var(--ios-tertiary)]">
-                    {isExpanded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
-                  </div>
-                </button>
-
-                {isExpanded ? (
-                  <div className="border-t ios-divider bg-[var(--ios-elevated)]">
-                    <div className="px-4 py-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-[var(--ios-secondary)]">
-                        Rincian Per Jam ({day.summary_date})
-                      </span>
-                    </div>
-
-                    {loadingId === day.id ? (
-                      <div className="flex items-center gap-2 px-4 pb-4 text-[12px] text-[var(--ios-secondary)]">
-                        <Loader2
-                          size={14}
-                          className="animate-spin"
-                          style={{ color: 'var(--ios-blue)' }}
-                        />
-                        <span>Memuat rincian per jam...</span>
-                      </div>
-                    ) : hourlyRows.length === 0 ? (
-                      <p className="px-4 pb-4 text-[12px] text-[var(--ios-secondary)]">
-                        Snapshot detail per jam untuk tanggal ini sudah dibersihkan otomatis untuk menghemat ruang penyimpanan; ringkasan harian di atas tetap tersimpan permanen.
-                      </p>
-                    ) : (
-                      <div className="divide-y ios-divider border-t">
-                        {hourlyRows.map((h) => (
-                          <div
-                            key={h.id}
-                            className="flex items-start justify-between gap-3 px-4 py-2.5 text-[12px]"
-                          >
-                            <div className="flex min-w-0 items-start gap-2.5">
-                              <div className="pt-0.5">
-                                <WeatherGlyph status={h.status} size={22} />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  <span className="ios-tabular font-semibold text-[var(--ios-label)]">
-                                    {String(h.wib_hour).padStart(2, '0')}.00 WIB
-                                  </span>
-                                  <span className="ios-tabular text-[11px] text-[var(--ios-secondary)]">
-                                    (diambil {formatActualCheckedTimeWib(h.checked_at)})
-                                  </span>
-                                  {renderSourceBadge(h.snapshot_source)}
-                                  <span className="text-[var(--ios-secondary)]">
-                                    {STATUS_LABELS_ID[h.status]}
-                                  </span>
-                                  {h.eta_window ? (
-                                    <span
-                                      className="ios-tabular rounded-full px-1.5 py-0.5 text-[10px] font-medium"
-                                      style={{
-                                        color: 'var(--ios-blue)',
-                                        backgroundColor: 'var(--ios-tint-blue-bg)',
-                                      }}
-                                    >
-                                      {h.eta_window}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <p className="mt-0.5 leading-relaxed text-[var(--ios-secondary)]">
-                                  {h.summary_text}
-                                </p>
-                                {h.manual_note ? (
-                                  <p className="ios-tabular mt-0.5 text-[11px] text-[var(--ios-tertiary)]">
-                                    {h.manual_note}
-                                  </p>
-                                ) : null}
-                              </div>
-                            </div>
-
-                            <div className="ios-tabular shrink-0 text-right">
-                              <div className="font-medium text-[var(--ios-label)]">
-                                {h.center_rain_mm} mm
-                              </div>
-                              <div className="text-[var(--ios-secondary)]">
-                                {h.wind_kmh} km/j
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ) : null}
+                  <p className="mt-1 text-[12px] leading-relaxed text-[var(--ios-label)]">
+                    {day.summary_note}
+                  </p>
+                  <p className="ios-tabular mt-1 text-[11px] text-[var(--ios-secondary)]">
+                    Total {day.total_rain_mm} mm (maks {day.max_rain_mm} mm) ·{' '}
+                    {day.rain_hours_count} jam hujan · Angin maks {day.max_wind_kmh} km/j
+                    {day.dominant_origin_sector
+                      ? ` · Arah ${SECTOR_LABELS_ID[day.dominant_origin_sector]}`
+                      : ''}
+                  </p>
+                </div>
               </div>
             );
           })}
