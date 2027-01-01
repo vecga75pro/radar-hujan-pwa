@@ -13,6 +13,12 @@ export function extractSnapshotSource(
   return center?.snapshotSource ?? 'cron';
 }
 
+export function getSourceLabelId(source: SnapshotSource): string {
+  if (source === 'manual_check_now') return 'Manual';
+  if (source === 'location_lock') return 'Kunci Lokasi';
+  return 'Cron';
+}
+
 export interface HourlySnapshotGroup {
   key: string;
   location_key: string;
@@ -54,7 +60,6 @@ export function groupHourlySnapshotsByHour(
   }
 
   const rawGroups = [...map.entries()].map(([key, items]) => {
-    // Urutkan item di dalam grup dari checked_at terbaru ke terlama
     items.sort(
       (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
     );
@@ -80,7 +85,6 @@ export function groupHourlySnapshotsByHour(
     };
   });
 
-  // Urutkan grup jam dari terbaru ke terlama
   rawGroups.sort((a, b) => b.sortScore - a.sortScore);
 
   return rawGroups.map((g, idx) => {
@@ -121,36 +125,63 @@ export function formatActualClockWib(checkedAt: string): string {
 }
 
 /**
- * Menyusun 1 kalimat kesimpulan singkat perbandingan terhadap riwayat otomatis (`cron`) sebelumnya.
+ * Menyusun 1 kalimat kesimpulan singkat perbandingan snapshot paling baru (`latest` berdasar `checked_at`):
+ * - Jika `latest` adalah `manual_check_now` atau `location_lock`: bandingkan dengan snapshot `cron`
+ *   terakhir yang `checked_at`-nya lebih awal dari `latest`.
+ * - Jika `latest` adalah `cron`: bandingkan dengan snapshot `cron` sebelumnya.
+ * Selalu menampilkan jam aktual (`checked_at`) & label sumber agar tidak pernah tampil "15.00 WIB ke 15.00 WIB".
  */
 export function buildPreviousCronComparisonText(
-  snapshotsDesc: HourlySnapshot[]
+  snapshots: HourlySnapshot[]
 ): string | null {
-  if (snapshotsDesc.length < 2) {
+  if (snapshots.length < 2) {
     return null;
   }
 
-  const cronOnly = snapshotsDesc.filter(
-    (s) => (s.snapshot_source ?? extractSnapshotSource(s)) === 'cron'
+  const ordered = [...snapshots]
+    .map((s) => ({
+      ...s,
+      snapshot_source: extractSnapshotSource(s),
+    }))
+    .sort(
+      (a, b) => new Date(b.checked_at).getTime() - new Date(a.checked_at).getTime()
+    );
+
+  const latest = ordered[0];
+  const latestTimeMs = new Date(latest.checked_at).getTime();
+  if (!Number.isFinite(latestTimeMs)) return null;
+
+  const latestSource = latest.snapshot_source ?? 'cron';
+
+  // Cari snapshot cron terakhir yang checked_at-nya lebih awal dari latest
+  const previousCron = ordered.find(
+    (s) =>
+      s.id !== latest.id &&
+      (s.snapshot_source ?? 'cron') === 'cron' &&
+      new Date(s.checked_at).getTime() < latestTimeMs
   );
-  const pool = cronOnly.length >= 2 ? cronOnly : snapshotsDesc;
 
-  const latest = pool[0];
-  const previous = pool[1];
-  if (!latest || !previous) return null;
+  const reference =
+    previousCron ??
+    ordered.find(
+      (s) => s.id !== latest.id && new Date(s.checked_at).getTime() < latestTimeMs
+    );
 
+  if (!reference) return null;
+
+  const refSource = reference.snapshot_source ?? 'cron';
   const latestMm = Number(latest.center_rain_mm ?? 0);
-  const prevMm = Number(previous.center_rain_mm ?? 0);
-  const delta = latestMm - prevMm;
+  const refMm = Number(reference.center_rain_mm ?? 0);
+  const delta = latestMm - refMm;
 
-  const prevHour = `${String(previous.wib_hour).padStart(2, '0')}.00 WIB`;
-  const latestHour = `${String(latest.wib_hour).padStart(2, '0')}.00 WIB`;
+  const refLabel = `${getSourceLabelId(refSource)} ${formatActualClockWib(reference.checked_at)}`;
+  const latestLabel = `${getSourceLabelId(latestSource)} ${formatActualClockWib(latest.checked_at)}`;
 
   if (delta <= -0.1) {
-    return `Turun dari ${prevMm.toFixed(2)} mm (${prevHour}) ke ${latestMm.toFixed(2)} mm (${latestHour}), tren meluruh.`;
+    return `Turun dari ${refMm.toFixed(2)} mm (${refLabel}) ke ${latestMm.toFixed(2)} mm (${latestLabel}), tren meluruh.`;
   }
   if (delta >= 0.1) {
-    return `Naik dari ${prevMm.toFixed(2)} mm (${prevHour}) ke ${latestMm.toFixed(2)} mm (${latestHour}), tren menguat.`;
+    return `Naik dari ${refMm.toFixed(2)} mm (${refLabel}) ke ${latestMm.toFixed(2)} mm (${latestLabel}), tren menguat.`;
   }
-  return `Stabil dari ${prevMm.toFixed(2)} mm (${prevHour}) ke ${latestMm.toFixed(2)} mm (${latestHour}), tren stabil.`;
+  return `Stabil dari ${refMm.toFixed(2)} mm (${refLabel}) ke ${latestMm.toFixed(2)} mm (${latestLabel}), tren stabil.`;
 }

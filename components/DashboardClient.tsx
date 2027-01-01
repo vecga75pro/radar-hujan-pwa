@@ -78,7 +78,7 @@ export function DashboardClient() {
     text: string;
   } | null>(null);
 
-  const [activeTab, setActiveTab] = useState<'radar' | 'history'>('radar');
+  const [activeTab, setActiveTab] = useState<'radar' | 'hourly' | 'daily'>('radar');
   const [historyScope, setHistoryScope] = useState<'active' | 'all'>('active');
   const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
 
@@ -563,15 +563,15 @@ export function DashboardClient() {
         </div>
       ) : null}
 
-      {/* Segmented Control iOS */}
+      {/* Segmented Control iOS (3 Tab) */}
       <div
-        className="mb-4 grid grid-cols-2 rounded-[10px] p-[2px]"
+        className="mb-4 grid grid-cols-3 rounded-[10px] p-[2px]"
         style={{ backgroundColor: 'var(--ios-segment-bg)' }}
       >
         <button
           type="button"
           onClick={() => setActiveTab('radar')}
-          className="rounded-[8px] py-1.5 text-[13px] font-semibold transition"
+          className="truncate rounded-[8px] px-1.5 py-1.5 text-[12px] font-semibold transition"
           style={
             activeTab === 'radar'
               ? {
@@ -586,10 +586,10 @@ export function DashboardClient() {
         </button>
         <button
           type="button"
-          onClick={() => setActiveTab('history')}
-          className="rounded-[8px] py-1.5 text-[13px] font-semibold transition"
+          onClick={() => setActiveTab('hourly')}
+          className="truncate rounded-[8px] px-1.5 py-1.5 text-[12px] font-semibold transition"
           style={
-            activeTab === 'history'
+            activeTab === 'hourly'
               ? {
                   backgroundColor: 'var(--ios-segment-active)',
                   color: 'var(--ios-label)',
@@ -598,7 +598,23 @@ export function DashboardClient() {
               : { color: 'var(--ios-secondary)' }
           }
         >
-          Riwayat Harian
+          Riwayat Jam
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('daily')}
+          className="truncate rounded-[8px] px-1.5 py-1.5 text-[12px] font-semibold transition"
+          style={
+            activeTab === 'daily'
+              ? {
+                  backgroundColor: 'var(--ios-segment-active)',
+                  color: 'var(--ios-label)',
+                  boxShadow: 'var(--ios-segment-shadow)',
+                }
+              : { color: 'var(--ios-secondary)' }
+          }
+        >
+          Kesimpulan Harian
         </button>
       </div>
 
@@ -1212,6 +1228,7 @@ export function DashboardClient() {
         </div>
       ) : (
         <DailyHistoryTab
+          mode={activeTab === 'daily' ? 'daily' : 'hourly'}
           dailySummaries={data?.dailySummaries ?? []}
           recentSnapshots={data?.recentSnapshots ?? []}
           activeLocationKey={settings?.locked_location_key ?? 'home'}

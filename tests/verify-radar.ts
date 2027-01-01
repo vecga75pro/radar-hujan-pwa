@@ -339,13 +339,30 @@ assert.deepEqual(
 assert.ok(grouped[0].summaryLine.includes('3 catatan'));
 assert.ok(grouped[0].summaryLine.includes('turun dari 2.78 mm (14.00 WIB)'));
 
-const comparisonLine = buildPreviousCronComparisonText([
-  { ...grouped[0].items[2] },
-  { ...grouped[1].items[0] },
+// Skenario 1: latest adalah cron (15.00 WIB) -> bandingkan dengan cron sebelumnya (14.00 WIB)
+const cronComparison = buildPreviousCronComparisonText([
+  { ...grouped[0].items[2] }, // cron 15.00 WIB, 0.43 mm
+  { ...grouped[1].items[0] }, // cron 14.00 WIB, 2.78 mm
 ]);
 assert.equal(
-  comparisonLine,
-  'Turun dari 2.78 mm (14.00 WIB) ke 0.43 mm (15.00 WIB), tren meluruh.'
+  cronComparison,
+  'Turun dari 2.78 mm (Cron 14.00 WIB) ke 0.43 mm (Cron 15.00 WIB), tren meluruh.'
+);
+
+// Skenario 2: latest adalah manual_check_now (15.47 WIB) -> bandingkan dengan cron terakhir yang lebih awal (15.00 WIB)
+const manualComparison = buildPreviousCronComparisonText([
+  { ...grouped[0].items[0] }, // manual 15.47 WIB, 0.05 mm
+  { ...grouped[0].items[1] }, // manual 15.28 WIB, 0.35 mm
+  { ...grouped[0].items[2] }, // cron 15.00 WIB, 0.43 mm
+  { ...grouped[1].items[0] }, // cron 14.00 WIB, 2.78 mm
+]);
+assert.equal(
+  manualComparison,
+  'Turun dari 0.43 mm (Cron 15.00 WIB) ke 0.05 mm (Manual 15.47 WIB), tren meluruh.'
+);
+assert.ok(
+  !manualComparison?.includes('15.00 WIB ke 15.00 WIB'),
+  'Tidak boleh menampilkan jam yang sama jika waktu aktual/sumbernya berbeda'
 );
 
 const bmkgEmpty = filterBmkgAlertsForLocation({
