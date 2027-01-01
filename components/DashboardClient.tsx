@@ -17,7 +17,6 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { formatSectorRingKey, SECTOR_LABELS_ID } from '@/lib/geo';
-import { dedupeHourlySnapshotsByHour } from '@/lib/snapshot-utils';
 import {
   DailySummary,
   HourlySnapshot,
@@ -488,7 +487,6 @@ export function DashboardClient() {
     ? Math.max(0, Math.floor((nowTickMs - new Date(snap.checked_at).getTime()) / 60_000))
     : null;
   const isSnapshotStale = snapshotAgeMinutes !== null && snapshotAgeMinutes > 75;
-  const recentAudit = dedupeHourlySnapshotsByHour(data?.recentSnapshots ?? [], 'desc');
 
   return (
     <main className="mx-auto max-w-xl px-4 pb-16 pt-6">
@@ -744,17 +742,6 @@ export function DashboardClient() {
                             {snapshotAgeMinutes < 2
                               ? 'Baru saja'
                               : `${snapshotAgeMinutes} mnt lalu`}
-                          </span>
-                        ) : null}
-                        {recentAudit.conflictCount > 0 ? (
-                          <span
-                            className="ios-tabular rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                            style={{
-                              color: 'var(--ios-red)',
-                              backgroundColor: 'var(--ios-tint-red-bg)',
-                            }}
-                          >
-                            {recentAudit.conflictCount} selisih di jam sama
                           </span>
                         ) : null}
                       </p>

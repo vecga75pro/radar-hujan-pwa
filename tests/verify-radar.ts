@@ -5,7 +5,10 @@ import {
   matchTargetAreas,
   NO_SPECIFIC_LOCAL_WARNING_TEXT,
 } from '../lib/bmkg';
-import { dedupeHourlySnapshotsByHour } from '../lib/snapshot-utils';
+import {
+  buildPreviousCronComparisonText,
+  dedupeHourlySnapshotsByHour,
+} from '../lib/snapshot-utils';
 import {
   buildTravelLocationKey,
   generateRadarSamplePoints,
@@ -330,11 +333,21 @@ const dedupeResult = dedupeHourlySnapshotsByHour([
   },
 ]);
 assert.equal(dedupeResult.snapshots.length, 1, 'Dua snapshot pada jam yang sama harus dideduplikasi jadi 1 baris utama');
-assert.equal(dedupeResult.snapshots[0].id, 'manual-15', 'Baris terbaru harus menjadi baris utama');
-assert.equal(dedupeResult.snapshots[0].snapshot_source, 'manual_check_now');
+assert.equal(dedupeResult.snapshots[0].id, 'cron-15', 'Snapshot cron resmi harus diprioritaskan daripada manual_check_now');
+assert.equal(dedupeResult.snapshots[0].snapshot_source, 'cron');
 assert.equal(dedupeResult.snapshots[0].same_hour_count, 2);
-assert.equal(dedupeResult.snapshots[0].same_hour_conflict, true);
-assert.equal(dedupeResult.conflictCount, 1);
+assert.equal(dedupeResult.snapshots[0].same_hour_conflict, false);
+assert.equal(dedupeResult.conflictCount, 0);
+assert.ok(dedupeResult.snapshots[0].manual_note?.includes('15.22 WIB'));
+
+const comparisonLine = buildPreviousCronComparisonText([
+  { ...dedupeResult.snapshots[0], wib_hour: 15, center_rain_mm: 0.43, snapshot_source: 'cron' },
+  { ...dedupeResult.snapshots[0], id: 'cron-14', wib_hour: 14, center_rain_mm: 2.78, snapshot_source: 'cron' },
+]);
+assert.equal(
+  comparisonLine,
+  'Turun dari 2.78 mm (14.00 WIB) ke 0.43 mm (15.00 WIB), tren meluruh.'
+);
 
 const bmkgEmpty = filterBmkgAlertsForLocation({
   lat: centerLat,

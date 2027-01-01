@@ -159,6 +159,7 @@ export interface HourlySnapshot {
   snapshot_source?: SnapshotSource;
   same_hour_count?: number;
   same_hour_conflict?: boolean;
+  manual_note?: string | null;
 }
 
 export interface DailySummary {

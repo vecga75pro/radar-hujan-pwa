@@ -3,7 +3,10 @@
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react';
 import { SECTOR_LABELS_ID } from '@/lib/geo';
-import { dedupeHourlySnapshotsByHour } from '@/lib/snapshot-utils';
+import {
+  buildPreviousCronComparisonText,
+  dedupeHourlySnapshotsByHour,
+} from '@/lib/snapshot-utils';
 import { getWibDateParts } from '@/lib/time-wib';
 import { DailySummary, HourlySnapshot } from '@/lib/types';
 import { STATUS_LABELS_ID } from '@/lib/weather-engine';
@@ -102,6 +105,10 @@ export function DailyHistoryTab({
     () => dedupeHourlySnapshotsByHour(recentSnapshots, 'desc'),
     [recentSnapshots]
   );
+  const comparisonText = React.useMemo(
+    () => buildPreviousCronComparisonText(dedupedRecent.snapshots),
+    [dedupedRecent.snapshots]
+  );
 
   return (
     <div className="space-y-4">
@@ -165,11 +172,16 @@ export function DailyHistoryTab({
             </span>
             <span className="ios-tabular text-[11px] font-medium text-[var(--ios-secondary)]">
               {dedupedRecent.snapshots.length} jam unik
-              {dedupedRecent.conflictCount > 0
-                ? ` · ${dedupedRecent.conflictCount} selisih`
-                : ''}
             </span>
           </div>
+
+          {comparisonText ? (
+            <div className="border-b ios-divider bg-[var(--ios-elevated)] px-4 py-2">
+              <p className="ios-tabular text-[12px] font-medium text-[var(--ios-label)]">
+                {comparisonText}
+              </p>
+            </div>
+          ) : null}
 
           <div className="max-h-80 divide-y ios-divider overflow-y-auto">
             {dedupedRecent.snapshots.slice(0, 12).map((snap) => (
@@ -190,17 +202,6 @@ export function DailyHistoryTab({
                         (diambil {formatActualCheckedTimeWib(snap.checked_at)})
                       </span>
                       {renderSourceBadge(snap.snapshot_source)}
-                      {snap.same_hour_conflict ? (
-                        <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                          style={{
-                            color: 'var(--ios-red)',
-                            backgroundColor: 'var(--ios-tint-red-bg)',
-                          }}
-                        >
-                          Selisih {snap.same_hour_count}x
-                        </span>
-                      ) : null}
                       <span className="text-[12px] text-[var(--ios-secondary)]">
                         {STATUS_LABELS_ID[snap.status]}
                       </span>
@@ -219,6 +220,11 @@ export function DailyHistoryTab({
                     <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--ios-secondary)]">
                       {snap.summary_text}
                     </p>
+                    {snap.manual_note ? (
+                      <p className="ios-tabular mt-0.5 text-[11px] text-[var(--ios-tertiary)]">
+                        {snap.manual_note}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
 
@@ -348,17 +354,6 @@ export function DailyHistoryTab({
                                     (diambil {formatActualCheckedTimeWib(h.checked_at)})
                                   </span>
                                   {renderSourceBadge(h.snapshot_source)}
-                                  {h.same_hour_conflict ? (
-                                    <span
-                                      className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-                                      style={{
-                                        color: 'var(--ios-red)',
-                                        backgroundColor: 'var(--ios-tint-red-bg)',
-                                      }}
-                                    >
-                                      Selisih {h.same_hour_count}x
-                                    </span>
-                                  ) : null}
                                   <span className="text-[var(--ios-secondary)]">
                                     {STATUS_LABELS_ID[h.status]}
                                   </span>
@@ -377,6 +372,11 @@ export function DailyHistoryTab({
                                 <p className="mt-0.5 leading-relaxed text-[var(--ios-secondary)]">
                                   {h.summary_text}
                                 </p>
+                                {h.manual_note ? (
+                                  <p className="ios-tabular mt-0.5 text-[11px] text-[var(--ios-tertiary)]">
+                                    {h.manual_note}
+                                  </p>
+                                ) : null}
                               </div>
                             </div>
 
